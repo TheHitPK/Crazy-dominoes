@@ -25,7 +25,7 @@ var _note: Label
 
 
 func _ready() -> void:
-	frame(Rect2(40, 22, W, 1236), "Torneo")
+	frame(Rect2(40, 22, W, 1236), tr("Torneo"))
 	_build_pick()
 	_bracket = Control.new()
 	_bracket.size = panel.size
@@ -35,7 +35,7 @@ func _ready() -> void:
 	_status = para("", UI.BODY, UI.CREAM, Rect2(30, 860, W - 60, 110), _bracket)
 	_go = button("", UI.PRIMARY, Rect2(70, 984, W - 140, UI.TOUCH), UI.BUTTON)
 	_go.pressed.connect(_on_go)
-	var back := button("Volver", UI.NEUTRAL, Rect2(195, 1124, 250, UI.TOUCH_SMALL), 28)
+	var back := button(tr("Volver"), UI.NEUTRAL, Rect2(195, 1124, 250, UI.TOUCH_SMALL), 28)
 	back.pressed.connect(close)
 
 
@@ -45,8 +45,8 @@ func _build_pick() -> void:
 	_pick.size = panel.size
 	_pick.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panel.add_child(_pick)
-	para("8 jugadores, eliminación directa: cuartos, semifinal y final. Tus partidas son 1 contra 1 a 50 puntos "
-			+ "(la final, a 100). Si pierdes, quedas fuera y cobras según hasta dónde llegaste.",
+	para(tr("8 jugadores, eliminación directa: cuartos, semifinal y final. Tus partidas son 1 contra 1 a 50 puntos ")
+			+ tr("(la final, a 100). Si pierdes, quedas fuera y cobras según hasta dónde llegaste."),
 			UI.CAPTION - 2, UI.CREAM_MUTED, Rect2(30, 80, W - 60, 170), _pick)
 	for i in Tournament.CUPS.size():
 		var c: Dictionary = Tournament.CUPS[i]
@@ -60,14 +60,14 @@ func _build_pick() -> void:
 		box.add_child(icon)
 		label(c.name, UI.BODY + 4, c.color, Rect2(116, 14, 300, 44), box, HORIZONTAL_ALIGNMENT_LEFT)
 		var entry := int(c.entry)
-		label("Entrada %s  ·  Campeón %s" % [thousands(entry), thousands(roundi(entry * Tournament.PRIZE[3]))],
+		label(tr("Entrada %s  ·  Campeón %s") % [thousands(entry), thousands(roundi(entry * Tournament.PRIZE[3]))],
 				UI.CAPTION, UI.CREAM, Rect2(116, 58, 460, 36), box, HORIZONTAL_ALIGNMENT_LEFT)
-		label("Finalista %s  ·  Semifinal %s" % [thousands(roundi(entry * Tournament.PRIZE[2])),
+		label(tr("Finalista %s  ·  Semifinal %s") % [thousands(roundi(entry * Tournament.PRIZE[2])),
 				thousands(roundi(entry * Tournament.PRIZE[1]))], UI.CAPTION - 2, UI.CREAM_MUTED,
 				Rect2(116, 92, 460, 32), box, HORIZONTAL_ALIGNMENT_LEFT)
 		_cup_notes.append(para("", UI.CAPTION - 4, UI.WARN, Rect2(18, 128, 330, 56), box))
 		_cup_notes[-1].horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-		var b := button("Entrar", UI.PRIMARY, Rect2(W - 260, 120, 190, 64), UI.BODY, box)
+		var b := button(tr("Entrar"), UI.PRIMARY, Rect2(W - 260, 120, 190, 64), UI.BODY, box)
 		b.set_icon("trophy", 34)
 		b.pressed.connect(_enter.bind(i))
 		_cup_btns.append(b)
@@ -81,7 +81,7 @@ func refresh() -> void:
 	_go.visible = on
 	_note.text = ""
 	if not on:
-		title_lbl.text = "Torneo"
+		title_lbl.text = tr("Torneo")
 		for i in _cup_btns.size():
 			var why := Tournament.cant_enter(i)
 			_cup_btns[i].disabled = why != ""
@@ -135,21 +135,21 @@ func _fill_bracket() -> void:
 				col = UI.GOLD
 			var lb := label(text, UI.CAPTION - 4, col, Rect2(Vector2(6, 0), rect.size - Vector2(12, 0)), box)
 			lb.clip_text = true
-	var head := ["Cuartos", "Semifinal", "Final", "Campeón"]
+	var head := [tr("Cuartos"), tr("Semifinal"), tr("Final"), tr("Campeón")]
 	for r in 4:
 		label(head[r], UI.CAPTION - 4, UI.LABEL, Rect2(COL_X[r], TOP - 34, BOX.x, 30), _bracket)
 	_bracket.queue_redraw()
 	var r := Tournament.round_no()
 	if Tournament.data.out:
 		var champ: int = rounds[2][0]
-		_status.text = "¡Eres el campeón de la %s!" % Tournament.cup().name if champ == 0 \
-				else "Quedaste fuera en %s. Ganó %s." % [Tournament.ROUND_NAMES[_my_exit()].to_lower(), players[champ]]
-		_go.text = "Cerrar torneo"
+		_status.text = tr("¡Eres el campeón de la %s!") % tr(Tournament.cup().name) if champ == 0 \
+				else tr("Quedaste fuera en %s. Ganó %s.") % [tr(Tournament.ROUND_NAMES[_my_exit()]).to_lower(), tr(players[champ])]
+		_go.text = tr("Cerrar torneo")
 		_go.set_color(UI.NEUTRAL)
 	else:
-		_status.text = "%s contra %s, a %d puntos." % [Tournament.ROUND_NAMES[r], Tournament.opponent_name(),
+		_status.text = tr("%s contra %s, a %d puntos.") % [tr(Tournament.ROUND_NAMES[r]), Tournament.opponent_name(),
 				Tournament.target()]
-		_go.text = "Jugar %s" % Tournament.ROUND_NAMES[r].to_lower()
+		_go.text = tr("Jugar %s") % tr(Tournament.ROUND_NAMES[r]).to_lower()
 		_go.set_color(UI.PRIMARY)
 
 

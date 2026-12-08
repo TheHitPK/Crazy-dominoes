@@ -7,8 +7,8 @@ extends Control
 signal changed(index: int)
 ## Toque en la tarjeta del centro (las de torneo y ranked lo usan para entrar).
 signal tapped(index: int)
-## Botón "Aprende" (la bombilla junto al nombre del modo): partida guiada.
-signal learn
+## La bombilla junto al nombre del modo: cómo se juega ese modo (índice en State.MODE_NAMES).
+signal info(mode: int)
 ## Botones "Contra la CPU" (online = false) y "En línea" de las tarjetas de modo.
 signal play(online: bool)
 ## Botón "Entrar" de las tarjetas de torneo y ranked.
@@ -39,7 +39,7 @@ const CARDS := [
 			[[6, 6, -0.35], [6, 3, 0.0], [3, 1, 0.35]]],
 	[Color(0.8, 0.25, 0.22), "Solo suman las fichas que les quedaron a los rivales: partidas más ajustadas.",
 			[[5, 5, -0.2], [2, 4, 0.2]]],
-	[Color(0.15, 0.58, 0.62), "Domina con una ficha que case en los dos extremos y gana %d puntos extra." % State.CAPICUA_BONUS,
+	[Color(0.15, 0.58, 0.62), "Domina con una ficha que case en los dos extremos y gana %d puntos extra.",
 			[[3, 3, -0.4], [3, 5, 0.0], [5, 5, 0.4]]],
 	[Color(0.35, 0.6, 0.22), "Si los extremos suman 5, 10, 15… te apuntas esos puntos al momento. Solo contra la CPU.",
 			[[5, 5, -0.35], [0, 5, 0.0], [4, 6, 0.35]]],
@@ -170,22 +170,22 @@ func _make_card(i: int) -> Control:
 	var btns: Array = []
 	if event:
 		var kind := event_of(i)
-		btns.append(_card_button(card, "Entrar al torneo" if kind == "tournament" else "Jugar ranked", spec[2],
+		btns.append(_card_button(card, tr("Entrar al torneo") if kind == "tournament" else tr("Jugar ranked"), spec[2],
 				spec[0], Rect2(34, 478, CARD.x - 68, 110), func() -> void: enter.emit(kind)))
 	else:
-		# La bombilla, pegada al nombre del modo: partida guiada que enseña a jugar.
+		# La bombilla, pegada al nombre del modo: explica cómo se cuenta ese modo.
 		var bulb: RoundButton = RoundButton.new()
 		bulb.setup("bulb", "", UI.ACCENT, 46.0)
 		var w := UISkin.serif().get_string_size(title.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 40).x
 		bulb.position = Vector2(minf(CARD.x * 0.5 + w * 0.5 + 2.0, CARD.x - bulb.size.x - 14.0),
 				12.0 + HEAD * 0.5 - 25.0)
-		bulb.pressed.connect(func() -> void: learn.emit())
+		bulb.pressed.connect(func() -> void: info.emit(i))
 		card.add_child(bulb)
 		btns.append(bulb)
 		# Dónde jugar este modo: cada uno abre "Prepara tu partida".
-		btns.append(_card_button(card, "Contra la CPU", "cpu", UI.PRIMARY, Rect2(34, 430, CARD.x - 68, 92),
+		btns.append(_card_button(card, tr("Contra la CPU"), "cpu", UI.PRIMARY, Rect2(34, 430, CARD.x - 68, 92),
 				func() -> void: play.emit(false)))
-		btns.append(_card_button(card, "En línea", "globe", UI.SECONDARY, Rect2(34, 536, CARD.x - 68, 92),
+		btns.append(_card_button(card, tr("En línea"), "globe", UI.SECONDARY, Rect2(34, 536, CARD.x - 68, 92),
 				func() -> void: play.emit(true)))
 	_card_btns.append(btns)
 	var tiles: Array = [] if event else spec[2]
@@ -202,7 +202,11 @@ func _make_card(i: int) -> Control:
 			t.glow = 1.0
 		card.add_child(t)
 
-	_label(card, spec[1], 25, UISkin.CREAM, Rect2(30, 276 if event else 264, CARD.x - 60, 104), true)
+	# El texto se traduce antes de poner el número (el de capicúa lleva %d).
+	var desc: String = tr(spec[1])
+	if "%d" in desc:
+		desc = desc % State.CAPICUA_BONUS
+	_label(card, desc, 25, UISkin.CREAM, Rect2(30, 276 if event else 264, CARD.x - 60, 104), true)
 
 	# Indicador de página con fichas pequeñas: encendidas hasta la de este modo.
 	var n := CARDS.size()

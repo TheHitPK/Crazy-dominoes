@@ -5,6 +5,7 @@ extends BaseButton
 
 const UI = preload("res://scripts/ui_theme.gd")
 const UISkin = preload("res://scripts/ui_skin.gd")
+const Sfx = preload("res://scripts/sfx.gd")
 
 ## Diámetro del círculo; el botón mide un poco más para el nombre de debajo.
 const D := 72.0
@@ -30,6 +31,7 @@ func setup(icon_name: String, label: String, col: Color, diameter: float = D) ->
 	pivot_offset = Vector2(size.x * 0.5, _d * 0.5)
 	button_down.connect(func() -> void: scale = Vector2(0.92, 0.92))
 	button_up.connect(func() -> void: scale = Vector2.ONE)
+	pressed.connect(func() -> void: Sfx.ui("click"))
 
 
 func set_badge(t: String) -> void:
@@ -67,8 +69,14 @@ func _draw() -> void:
 				Color(1, 1, 1, 0.55 if disabled else 1.0))
 	var font := UISkin.heavy()
 	var base := Vector2(0, _d + 26)
-	draw_string_outline(font, base, text, HORIZONTAL_ALIGNMENT_CENTER, size.x, FONT, 6, UISkin.TITLE_OUTLINE)
-	draw_string(font, base, text, HORIZONTAL_ALIGNMENT_CENTER, size.x, FONT, UISkin.CREAM)
+	# El nombre va traducido y, si es largo ("Boutique"), con letra más pequeña
+	# para que no se corte: el botón está pegado al borde de la pantalla.
+	var shown := atr(text)
+	var fs := FONT
+	while fs > 12 and font.get_string_size(shown, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > size.x - 6:
+		fs -= 1
+	draw_string_outline(font, base, shown, HORIZONTAL_ALIGNMENT_CENTER, size.x, fs, 6, UISkin.TITLE_OUTLINE)
+	draw_string(font, base, shown, HORIZONTAL_ALIGNMENT_CENTER, size.x, fs, UISkin.CREAM)
 	if badge != "":
 		var bc := c + Vector2(r * 0.74, -r * 0.7)
 		var br := 14.0 if badge.length() < 2 else 17.0

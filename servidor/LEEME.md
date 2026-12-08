@@ -1,11 +1,12 @@
 # Servidor para jugar a distancia
 
-Para jugar en la **misma wifi** no hace falta nada de esto: un teléfono crea la
-sala y hace de servidor.
+Para jugar **en línea** (con amigos, en salas públicas o en el ranked) hace
+falta un servidor encendido en internet al que todos se conecten. Es el mismo
+juego arrancado sin ventana, con `--server`.
 
-Para jugar **a distancia** (cada uno en su casa o con datos móviles) hace falta
-un servidor encendido en internet al que todos se conecten. Es el mismo juego
-arrancado sin ventana, con `--server`.
+La sala en la misma wifi (un teléfono hace de servidor) sigue en `net.gd`, pero
+ya no sale en la pantalla: solo se usa en las pruebas por argumentos
+(`--net-host`).
 
 La forma preparada para tenerlo en internet es **Render**: los pasos están en
 [RENDER.md](RENDER.md).
@@ -15,12 +16,17 @@ La forma preparada para tenerlo en internet es **Render**: los pasos están en
 Ejecuta `iniciar_servidor.bat`. Deja la ventana abierta: ahí verás las salas que
 se crean y cómo va cada mano.
 
-En el teléfono, en **Jugar con amigos → A distancia**, escribe como dirección la
-IP de este PC (por ejemplo `192.168.1.20`) y pulsa **Crear sala**. Sale un código
-de 4 letras; los demás escriben la misma dirección y ese código.
+El juego lleva dentro la dirección del servidor de Render
+(`scripts/online_config.gd`), así que en el teléfono no se puede escribir otra.
+Para probar contra el servidor de este PC, abre el juego en el mismo PC con:
 
-Así solo funciona dentro de tu red. Para que entre gente de fuera hay que subir
-el servidor a internet.
+    godot --path . -- --online --server-addr=localhost:8910
+
+y pulsa **Crear sala**. Otra ventana igual puede unirse con el código de 4
+letras. Para el ranked, `--ranked` en vez de `--online`.
+
+Si existe `servidor/supabase.env`, el .bat carga las claves de Supabase y las
+cuentas del ranked se guardan en la nube (ver [SUPABASE.md](SUPABASE.md)).
 
 ## Subirlo a internet
 
@@ -34,8 +40,10 @@ dominó manda mensajes mínimos).
        ./crazy_dominoes.x86_64 --headless -- --server --port=8910
 
 3. Abre el puerto **8910 TCP** en el cortafuegos del servidor.
-4. En el juego, la dirección del servidor es su IP o dominio, por ejemplo
-   `midominio.com`.
+4. Pon su IP o dominio (por ejemplo `midominio.com`) en `SERVER_URL` de
+   `scripts/online_config.gd` y vuelve a exportar el APK y la web.
+5. Para el ranked, arráncalo con las variables `SUPABASE_URL` y
+   `SUPABASE_SERVICE_KEY` (ver [SUPABASE.md](SUPABASE.md)).
 
 Conviene dejarlo como servicio (systemd o similar) para que se reinicie solo.
 
@@ -43,11 +51,11 @@ Conviene dejarlo como servicio (systemd o similar) para que se reinicie solo.
 
 Tal cual, la conexión va sin cifrar (`ws://`). Para cifrarla (`wss://`) se pone
 delante un proxy con certificado, por ejemplo Caddy o nginx, que reciba en el
-443 y reenvíe al 8910. Entonces en el juego se escribe la dirección completa:
+443 y reenvíe al 8910. Entonces en `SERVER_URL` va la dirección completa:
 
     wss://midominio.com
 
-Cómo interpreta el juego lo que se escribe como dirección:
+Cómo interpreta el juego la dirección (`SERVER_URL` o `--server-addr`):
 
 - una IP (`192.168.1.20`): conexión directa sin cifrar, puerto 8910;
 - una IP con puerto (`192.168.1.20:10000`): igual, con ese puerto;
@@ -62,4 +70,6 @@ Cómo interpreta el juego lo que se escribe como dirección:
 - Si alguien se desconecta, una CPU sigue jugando por él.
 - Cuando se va el último jugador, la sala se cierra.
 
-No guarda cuentas ni partidas: al reiniciarlo se pierden las salas abiertas.
+- Lleva la cola del ranked y guarda las cuentas en Supabase.
+
+No guarda partidas: al reiniciarlo se pierden las salas abiertas.

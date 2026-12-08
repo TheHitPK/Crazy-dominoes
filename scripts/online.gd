@@ -47,6 +47,8 @@ static var server_override := ""
 static var rejoin_code := ""
 ## Abrir la pantalla volviendo ya a la sala de rejoin_code (lo pide main.gd).
 var rejoin := false
+## Código de un enlace de invitación: al abrir la pantalla se entra en esa sala.
+var invite_code := ""
 var _rejoining := false
 var _ranked_panel: RankedPanel
 
@@ -99,7 +101,7 @@ func _ready() -> void:
 	_status = _label(self, "", UI.CAPTION, UI.WARN, Rect2(40, 1000, 640, 84))
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	# En la sala, "Salir" va en la fila de Invitar y Chat (ver _build_lobby).
-	_exit_btn = _button(self, "Volver", UI.NEUTRAL, Rect2(215, 1100, 290, UI.TOUCH), UI.BUTTON)
+	_exit_btn = _button(self, tr("Volver"), UI.NEUTRAL, Rect2(215, 1100, 290, UI.TOUCH), UI.BUTTON)
 	_exit_btn.pressed.connect(_leave)
 
 	net.room_changed.connect(_on_room)
@@ -132,7 +134,11 @@ func _ready() -> void:
 		_ranked_panel.start(_server_address(), _player_name())
 	elif net.room_info.is_empty():
 		_show(_entry)
-		if rejoin and rejoin_code != "":
+		if invite_code != "":
+			_code.text = invite_code
+			_join(_server_address(), invite_code)
+			_status.text = tr("Entrando a la sala %s de tu amigo… %s") % [invite_code, tr(REMOTE_WAIT)]
+		elif rejoin and rejoin_code != "":
 			_try_rejoin()
 	else:
 		_on_room(net.room_info)
@@ -183,7 +189,7 @@ func _show(view: Control) -> void:
 func _build_entry() -> void:
 	_entry = Control.new()
 	add_child(_entry)
-	UISkin.title(_label(_entry, "Jugar con amigos", UI.TITLE, UI.GOLD, Rect2(0, 64, 720, 70)))
+	UISkin.title(_label(_entry, tr("Jugar con amigos"), UI.TITLE, UI.GOLD, Rect2(0, 64, 720, 70)))
 
 	# Quién soy: avatar, nombre y "Cambiar" (abre el perfil).
 	var me := Panel.new()
@@ -196,10 +202,10 @@ func _build_entry() -> void:
 	_me_avatar.size = Vector2(76, 76)
 	_me_avatar.ring = UI.GOLD
 	me.add_child(_me_avatar)
-	_label(me, "Juegas como", UI.CAPTION, UI.LABEL, Rect2(110, 10, 300, 36), HORIZONTAL_ALIGNMENT_LEFT)
+	_label(me, tr("Juegas como"), UI.CAPTION, UI.LABEL, Rect2(110, 10, 300, 36), HORIZONTAL_ALIGNMENT_LEFT)
 	_me_name = _label(me, "", UI.BODY, UI.CREAM, Rect2(110, 46, 290, 48), HORIZONTAL_ALIGNMENT_LEFT)
 	_me_name.add_theme_font_override("font", UISkin.heavy())
-	var edit := _button(me, "Cambiar", UI.NEUTRAL, Rect2(416, 22, 168, 60), 26)
+	var edit := _button(me, tr("Cambiar"), UI.NEUTRAL, Rect2(416, 22, 168, 60), 26)
 	edit.pressed.connect(func() -> void: _profile.open())
 	_profile = ProfilePanel.new()
 	_profile.show_customize = false
@@ -214,19 +220,19 @@ func _build_entry() -> void:
 	card.size = Vector2(640, 680)
 	_entry.add_child(card)
 	UISkin.dress(card)
-	var head := _label(card, "Sala privada", 40, UI.CREAM, Rect2(0, 22, 640, 60))
+	var head := _label(card, tr("Sala privada"), 40, UI.CREAM, Rect2(0, 22, 640, 60))
 	_title_style(head)
-	_label(card, "Crea la sala y pasa el código a tus amigos.", UI.CAPTION, UI.CREAM_MUTED, Rect2(40, 84, 560, 40))
-	var create_btn := _button(card, "Crear sala", UI.PRIMARY, Rect2(50, 132, 540, 96), UI.BUTTON + 4)
+	_label(card, tr("Crea la sala y pasa el código a tus amigos."), UI.CAPTION, UI.CREAM_MUTED, Rect2(40, 84, 560, 40))
+	var create_btn := _button(card, tr("Crear sala"), UI.PRIMARY, Rect2(50, 132, 540, 96), UI.BUTTON + 4)
 	create_btn.set_icon("smile", 50)
 	create_btn.pressed.connect(_create_remote.bind(false))
 
-	_label(card, "¿Te pasaron un código?", UI.CAPTION, UI.LABEL, Rect2(50, 252, 540, 40), HORIZONTAL_ALIGNMENT_LEFT)
-	_code = _field(card, Rect2(50, 296, 250, 90), "Código", Settings.profile.last_code, 4)
+	_label(card, tr("¿Te pasaron un código?"), UI.CAPTION, UI.LABEL, Rect2(50, 252, 540, 40), HORIZONTAL_ALIGNMENT_LEFT)
+	_code = _field(card, Rect2(50, 296, 250, 90), tr("Código"), Settings.profile.last_code, 4)
 	_code.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_code.add_theme_font_size_override("font_size", UI.TITLE)
 	_code.add_theme_font_override("font", UISkin.heavy())
-	var join_btn := _button(card, "Unirse", UI.SECONDARY, Rect2(316, 296, 274, 90), UI.BUTTON + 2)
+	var join_btn := _button(card, tr("Unirse"), UI.SECONDARY, Rect2(316, 296, 274, 90), UI.BUTTON + 2)
 	join_btn.set_icon("share", 44)
 	join_btn.pressed.connect(_join_remote)
 
@@ -235,11 +241,11 @@ func _build_entry() -> void:
 	sep.position = Vector2(50, 420)
 	sep.size = Vector2(540, 2)
 	card.add_child(sep)
-	var pub := _label(card, "Salas públicas", 34, UI.CREAM, Rect2(0, 436, 640, 52))
+	var pub := _label(card, tr("Salas públicas"), 34, UI.CREAM, Rect2(0, 436, 640, 52))
 	_title_style(pub)
-	_label(card, "Entra en una sala abierta con jugadores de todas partes.", UI.CAPTION, UI.CREAM_MUTED,
+	_label(card, tr("Entra en una sala abierta con jugadores de todas partes."), UI.CAPTION, UI.CREAM_MUTED,
 			Rect2(40, 488, 560, 64))
-	var list_btn := _button(card, "Ver salas públicas", UI.ACCENT, Rect2(50, 560, 540, 90), UI.BUTTON)
+	var list_btn := _button(card, tr("Ver salas públicas"), UI.ACCENT, Rect2(50, 560, 540, 90), UI.BUTTON)
 	list_btn.set_icon("globe", 46)
 	list_btn.pressed.connect(_open_public)
 
@@ -273,20 +279,20 @@ func _server_address() -> String:
 func _create_remote(public: bool) -> void:
 	_want_public = public
 	_want_rules = true
-	_status.text = REMOTE_WAIT
+	_status.text = tr(REMOTE_WAIT)
 	net.listen_lan(false)
 	net.create_remote(_server_address(), _player_name(), Settings.my_look(), 1, Settings.player_token())
 
 
 func _join_remote() -> void:
 	if _code.text.strip_edges() == "":
-		_status.text = "Escribe el código de la sala."
+		_status.text = tr("Escribe el código de la sala.")
 		return
 	_join(_server_address(), _code.text)
 
 
 func _join(address: String, code: String) -> void:
-	_status.text = "Conectando…" if code.strip_edges() == "" else REMOTE_WAIT
+	_status.text = tr("Conectando…") if code.strip_edges() == "" else tr(REMOTE_WAIT)
 	net.listen_lan(false)
 	net.join(address, code, _player_name(), Settings.my_look(), Settings.player_token())
 
@@ -297,23 +303,23 @@ func _build_public() -> void:
 	_public = Control.new()
 	_public.visible = false
 	add_child(_public)
-	UISkin.title(_label(_public, "Salas públicas", UI.TITLE, UI.GOLD, Rect2(0, 64, 720, 70)))
-	_label(_public, "Salas abiertas que esperan jugadores.\nToca una para entrar.", UI.CAPTION, UI.CREAM_MUTED,
+	UISkin.title(_label(_public, tr("Salas públicas"), UI.TITLE, UI.GOLD, Rect2(0, 64, 720, 70)))
+	_label(_public, tr("Salas abiertas que esperan jugadores.\nToca una para entrar."), UI.CAPTION, UI.CREAM_MUTED,
 			Rect2(40, 140, 640, 80))
 	_public_list = Control.new()
 	_public_list.position = Vector2(60, 236)
 	_public.add_child(_public_list)
-	var refresh := _button(_public, "Actualizar", UI.NEUTRAL, Rect2(60, 900, 290, UI.TOUCH), UI.BUTTON)
+	var refresh := _button(_public, tr("Actualizar"), UI.NEUTRAL, Rect2(60, 900, 290, UI.TOUCH), UI.BUTTON)
 	refresh.pressed.connect(_request_public)
-	var create := _button(_public, "Crear pública", UI.PRIMARY, Rect2(370, 900, 290, UI.TOUCH), UI.BUTTON)
+	var create := _button(_public, tr("Crear pública"), UI.PRIMARY, Rect2(370, 900, 290, UI.TOUCH), UI.BUTTON)
 	create.pressed.connect(_create_remote.bind(true))
 
 
 func _open_public() -> void:
 	_player_name()
-	_status.text = REMOTE_WAIT
+	_status.text = tr(REMOTE_WAIT)
 	_show(_public)
-	_fill_public([], "Buscando salas…")
+	_fill_public([], tr("Buscando salas…"))
 	_request_public()
 
 
@@ -326,14 +332,14 @@ func _request_public() -> void:
 		if _public_waiting and _public.visible:
 			_public_waiting = false
 			_status.text = ""
-			_fill_public([], "No hay salas públicas abiertas ahora mismo."))
+			_fill_public([], tr("No hay salas públicas abiertas ahora mismo.")))
 
 
 func _on_public_rooms(list: Array) -> void:
 	_public_waiting = false
 	_status.text = ""
 	if _public.visible:
-		_fill_public(list, "No hay salas públicas abiertas ahora mismo.\n¡Crea una y que entren otros!")
+		_fill_public(list, tr("No hay salas públicas abiertas ahora mismo.\n¡Crea una y que entren otros!"))
 
 
 func _fill_public(list: Array, empty_text: String) -> void:
@@ -346,11 +352,11 @@ func _fill_public(list: Array, empty_text: String) -> void:
 	for room: Dictionary in list:
 		if i >= PUBLIC_MAX:
 			break
-		var text := "Sala de %s  ·  %d/4  ·  %s" % [room.host, room.players, DIFF_NAMES[clampi(room.difficulty, 0, 2)]]
+		var text := tr("Sala de %s  ·  %d/4  ·  %s") % [room.host, room.players, tr(DIFF_NAMES[clampi(room.difficulty, 0, 2)])]
 		if room.has("mode"):
-			text = "Sala de %s  ·  %d/4\n%s  ·  %s  ·  a %d" % [room.host, room.players,
-					DIFF_NAMES[clampi(room.difficulty, 0, 2)],
-					State.MODE_NAMES[clampi(int(room.mode), 0, State.MODE_NAMES.size() - 1)], int(room.target)]
+			text = tr("Sala de %s  ·  %d/4\n%s  ·  %s  ·  a %d") % [room.host, room.players,
+					tr(DIFF_NAMES[clampi(room.difficulty, 0, 2)]),
+					tr(State.MODE_NAMES[clampi(int(room.mode), 0, State.MODE_NAMES.size() - 1)]), int(room.target)]
 		var b := _button(_public_list, text, UI.SECONDARY, Rect2(0, i * (UI.TOUCH + 14.0), 600, UI.TOUCH), UI.CAPTION + 2)
 		b.pressed.connect(_join.bind(_server_address(), str(room.code)))
 		i += 1
@@ -380,15 +386,15 @@ func _build_lobby() -> void:
 	_mode_btn.pressed.connect(_cycle_rule.bind("mode"))
 	_target_btn = _button(_lobby, "", UI.NEUTRAL, Rect2(474, 838, 206, UI.TOUCH_SMALL), UI.CAPTION)
 	_target_btn.pressed.connect(_cycle_rule.bind("target"))
-	_start_btn = _button(_lobby, "Empezar partida", UI.PRIMARY, Rect2(110, 936, 500, 96), 38)
+	_start_btn = _button(_lobby, tr("Empezar partida"), UI.PRIMARY, Rect2(110, 936, 500, 96), 38)
 	_start_btn.pressed.connect(func() -> void: net.send("sv_start"))
-	_wait_lbl = _label(_lobby, "Esperando a que el anfitrión empiece…", UI.BODY, UI.CREAM, Rect2(0, 950, 720, 70))
+	_wait_lbl = _label(_lobby, tr("Esperando a que el anfitrión empiece…"), UI.BODY, UI.CREAM, Rect2(0, 950, 720, 70))
 	# Fila de abajo: salir de la sala, invitar y chat.
-	var out := _button(_lobby, "Salir", UI.NEUTRAL, Rect2(30, 1100, 180, UI.TOUCH), UI.BUTTON)
+	var out := _button(_lobby, tr("Salir"), UI.NEUTRAL, Rect2(30, 1100, 180, UI.TOUCH), UI.BUTTON)
 	out.pressed.connect(_leave)
-	_chat_btn = _button(_lobby, "Chat", UI.ACCENT, Rect2(500, 1100, 190, UI.TOUCH), UI.BUTTON)
+	_chat_btn = _button(_lobby, tr("Chat"), UI.ACCENT, Rect2(500, 1100, 190, UI.TOUCH), UI.BUTTON)
 	# Invitar: abre WhatsApp con el código de la sala y el enlace del juego.
-	_invite_btn = _button(_lobby, "Invitar", Color(0.15, 0.68, 0.38), Rect2(224, 1100, 262, UI.TOUCH), UI.BUTTON)
+	_invite_btn = _button(_lobby, tr("Invitar"), Color(0.15, 0.68, 0.38), Rect2(224, 1100, 262, UI.TOUCH), UI.BUTTON)
 	_invite_btn.set_icon("share", 40)
 	_invite_btn.pressed.connect(_invite)
 	_chat_btn.pressed.connect(_open_chat)
@@ -402,8 +408,8 @@ func _build_lobby() -> void:
 
 func _invite() -> void:
 	var code := str(net.room_info.get("code", ""))
-	var text := "¡Juega dominó conmigo en Crazy Dominoes! Entra en %s, pulsa En línea y escribe el código %s" % [
-			OnlineConfig.WEB_URL, code]
+	var text := tr("¡Juega dominó conmigo en Crazy Dominoes! Toca para entrar a mi sala: %s (código %s)") % [
+			OnlineConfig.INVITE_URL % code, code]
 	OS.shell_open("https://wa.me/?text=" + text.uri_encode())
 
 
@@ -411,7 +417,7 @@ func _on_room(info: Dictionary) -> void:
 	if info.get("ranked", false):
 		# Partida de ranked encontrada: no hay sala de espera, empieza sola.
 		_ranked_panel.visible = false
-		_status.text = "¡Partida encontrada!"
+		_status.text = tr("¡Partida encontrada!")
 		return
 	_show(_lobby)
 	_lobby.get_node("Meter").visible = net.online and not net.serving
@@ -435,34 +441,34 @@ func _on_room(info: Dictionary) -> void:
 			net.set_rules(Settings.rules.mode if Settings.rules.mode < State.NET_MODES else State.CLASSIC,
 					Settings.rules.target)
 	var public: bool = info.get("public", false)
-	_lobby_title.text = "Sala en tu wifi" if lan else "Código:  %s" % info.code
+	_lobby_title.text = tr("Sala en tu wifi") if lan else tr("Código:  %s") % info.code
 	_invite_btn.visible = not lan
 	if not lan:
-		_lobby_hint.text = "Pasa este código a tus amigos: solo tienen que escribirlo y pulsar Unirse."
+		_lobby_hint.text = tr("Toca Invitar para mandar el enlace de la sala, o pasa el código: solo tienen que escribirlo y pulsar Unirse.")
 	elif info.host:
-		_lobby_hint.text = "Tus amigos la verán en su lista. Si no, que escriban esta IP: %s" % ", ".join(PackedStringArray(Net.local_ips()))
+		_lobby_hint.text = tr("Tus amigos la verán en su lista. Si no, que escriban esta IP: %s") % ", ".join(PackedStringArray(Net.local_ips()))
 	else:
-		_lobby_hint.text = "Toca un asiento de CPU para cambiarte de sitio."
+		_lobby_hint.text = tr("Toca un asiento de CPU para cambiarte de sitio.")
 	# Pública o privada: el anfitrión lo cambia; los demás solo lo ven.
 	_visibility_btn.visible = info.host and not lan
 	_visibility_lbl.visible = not info.host and not lan
-	var vis_text := "Pública: sale en la lista" if public else "Privada: solo con código"
-	_visibility_btn.text = vis_text + "  (cambiar)"
+	var vis_text := tr("Pública: sale en la lista") if public else tr("Privada: solo con código")
+	_visibility_btn.text = vis_text + tr("  (cambiar)")
 	_visibility_btn.set_color(UI.ACCENT if public else UI.SWITCH_OFF)
-	_visibility_lbl.text = "Sala " + vis_text.to_lower()
+	_visibility_lbl.text = tr("Sala pública: sale en la lista") if public else tr("Sala privada: solo con código")
 	var you: int = info.you
 	for v in 4:
 		var seat: Dictionary = info.seats[(v + you) % 4]
 		var b: FancyButton = _seat_btns[v]
 		# El papel va escrito, no solo en el color del asiento.
-		var role := "Tú" if v == 0 else ("Tu pareja" if v == 2 else "Rival")
+		var role := tr("Tú") if v == 0 else (tr("Tu pareja") if v == 2 else tr("Rival"))
 		if v == 0:
-			b.text = "%s\n%s" % [seat.name, role]
+			b.text = tr("%s\n%s") % [seat.name, role]
 		elif seat.human:
-			b.text = "%s\n%s" % [seat.name, role]
+			b.text = tr("%s\n%s") % [seat.name, role]
 		else:
-			b.text = "CPU · %s\nToca para sentarte" % role
-	_diff_btn.text = "CPU\n%s" % DIFF_NAMES[info.difficulty]
+			b.text = tr("CPU · %s\nToca para sentarte") % role
+	_diff_btn.text = tr("CPU\n%s") % tr(DIFF_NAMES[info.difficulty])
 	_diff_btn.disabled = not info.host
 	# Un servidor anterior a los modos no los manda: solo hay clásico a 100.
 	var modes: bool = info.has("mode")
@@ -470,8 +476,8 @@ func _on_room(info: Dictionary) -> void:
 	_target_btn.visible = modes
 	_diff_btn.position.x = 40.0 if modes else 257.0
 	if modes:
-		_mode_btn.text = "Modo\n%s" % State.MODE_NAMES[clampi(int(info.mode), 0, State.MODE_NAMES.size() - 1)]
-		_target_btn.text = "Meta\n%d puntos" % int(info.target)
+		_mode_btn.text = tr("Modo\n%s") % tr(State.MODE_NAMES[clampi(int(info.mode), 0, State.MODE_NAMES.size() - 1)])
+		_target_btn.text = tr("Meta\n%d puntos") % int(info.target)
 		_mode_btn.disabled = not info.host
 		_target_btn.disabled = not info.host
 	_start_btn.visible = info.host
@@ -480,7 +486,7 @@ func _on_room(info: Dictionary) -> void:
 
 func _open_chat() -> void:
 	_unread = 0
-	_chat_btn.text = "Chat"
+	_chat_btn.text = tr("Chat")
 	_chat.open()
 
 
@@ -491,7 +497,7 @@ func _on_chat(msg: Dictionary) -> void:
 		_lobby_bubble(posmod(int(msg.seat) - int(net.room_info.get("you", 0)), 4), msg)
 	if not _chat.visible and int(msg.seat) != int(net.room_info.get("you", -1)):
 		_unread += 1
-		_chat_btn.text = "Chat %d" % mini(_unread, 9)
+		_chat_btn.text = tr("Chat %d") % mini(_unread, 9)
 		if sfx != null:
 			sfx.play("click", 1.5)
 
@@ -581,7 +587,7 @@ func _on_closed() -> void:
 	if rejoin_code != "" and not _rejoining:
 		_try_rejoin()
 	else:
-		_on_failed("Se perdió la conexión con la sala.")
+		_on_failed(tr("Se perdió la conexión con la sala."))
 
 
 ## Vuelve a entrar en la sala de la que me sacó un corte de conexión.
@@ -590,7 +596,7 @@ func _try_rejoin() -> void:
 	_show(_entry)
 	_code.text = rejoin_code
 	_join(_server_address(), rejoin_code)
-	_status.text = "Se cortó la conexión. Volviendo a tu sala…"
+	_status.text = tr("Se cortó la conexión. Volviendo a tu sala…")
 
 
 func _leave() -> void:

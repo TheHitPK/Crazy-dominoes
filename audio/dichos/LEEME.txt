@@ -1,0 +1,31 @@
+Frases de dominó que dicen los jugadores en la partida
+=====================================================
+
+Una carpeta por frase. El nombre de la carpeta es el id de la frase en
+scripts/dichos.gd, donde también está el texto del bocadillo y cuándo sale:
+
+    pua         "¡La púa en el ojo duele!"   al poner una ficha con un 1
+    cochina     "¡Ahí va la cochina!"        al poner el doble seis
+    doble       "¡Ahí te va ese doble!"      al poner otro doble
+    ahorcado    "¡Doble ahorcado!"           un doble se queda sin sitio
+    capicua     "¡Capicúa, mi pana!"         al dominar con capicúa
+    pegue       "¡Me pegué!"                 al dominar
+    pa_la_casa  "¡Dominó, pa' la casa!"      al dominar
+    zapatero    "¡Zapatero! ¡Sin un punto!"  ganar dejando al rival en 0
+    paso        "¡Paso!"                     al pasar (sale una de las tres)
+    pelao       "¡Toy pelao!"                al pasar
+    no_llevo    "¡No llevo nada!"            al pasar
+
+Si una carpeta tiene varios audios, suena uno al azar. Sin audios, sale solo
+el bocadillo. Formatos: .wav, .mp3 y .ogg Vorbis (las notas de voz .opus hay
+que convertirlas, ver audio/tranca/LEEME.txt).
+
+Aquí van tus propias grabaciones.
+
+Al pasar, si la forma elegida no tiene audio, suena lo que haya en
+audio/pass/ (y si tampoco, el pitido de pase).
+
+Para una frase nueva: añádela en scripts/dichos.gd (LIST), crea su carpeta
+aquí y, si sale en un momento nuevo de la partida, llámala desde game.gd.
+
+Después de copiar audios: godot --headless --path . --import

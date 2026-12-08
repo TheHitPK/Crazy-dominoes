@@ -68,7 +68,7 @@ func _ready() -> void:
 	add_child(_panel)
 
 	var title := Label.new()
-	title.text = "Chat de la sala"
+	title.text = tr("Chat de la sala")
 	title.add_theme_font_size_override("font_size", UI.TITLE)
 	title.add_theme_color_override("font_color", UI.GOLD)
 	title.position = Vector2(30, 12)
@@ -76,8 +76,8 @@ func _ready() -> void:
 	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_panel.add_child(title)
 	UISkin.title(title)
-	var close_btn := _button("X", UI.NEUTRAL, Rect2(W - 104, 8, 84, 76), UI.BUTTON)
-	close_btn.tooltip_text = "Cerrar"
+	var close_btn := _button(tr("X"), UI.NEUTRAL, Rect2(W - 104, 8, 84, 76), UI.BUTTON)
+	close_btn.tooltip_text = tr("Cerrar")
 	close_btn.pressed.connect(close)
 
 	var log_sb := UISkin.field_box(14.0)
@@ -101,18 +101,18 @@ func _ready() -> void:
 	_field.add_theme_font_size_override("font_size", UI.BODY)
 	_field.add_theme_color_override("font_color", UI.CREAM)
 	_field.add_theme_color_override("font_placeholder_color", Color(UI.CREAM, 0.5))
-	_field.placeholder_text = "Escribe un mensaje"
+	_field.placeholder_text = tr("Escribe un mensaje")
 	_field.max_length = MAX_LENGTH
 	_field.position = Vector2(20, 396)
 	_field.size = Vector2(W - 220, UI.TOUCH)
 	_field.text_submitted.connect(func(_t: String) -> void: _send_text())
 	_panel.add_child(_field)
-	_button("Enviar", UI.PRIMARY, Rect2(W - 190, 396, 170, UI.TOUCH), UI.BUTTON).pressed.connect(_send_text)
+	_button(tr("Enviar"), UI.PRIMARY, Rect2(W - 190, 396, 170, UI.TOUCH), UI.BUTTON).pressed.connect(_send_text)
 
 	# Emojis: dos filas de seis.
 	for i in EMOJIS.size():
 		var b := _button("", UI.SURFACE_SOFT, Rect2(20 + (i % 6) * 108.0, 500 + (i / 6) * 96.0, 100, 88), 1)
-		b.tooltip_text = "Emoji"
+		b.tooltip_text = tr("Emoji")
 		var img := TextureRect.new()
 		img.texture = EMOJIS[i]
 		img.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -160,7 +160,7 @@ func _fill_mute_row() -> void:
 			continue
 		var on: bool = net.muted.has(who)
 		var b: FancyButton = FancyButton.new()
-		b.setup("%s\n%s" % [who, "Silenciado" if on else "Silenciar"], UI.DANGER if on else UI.NEUTRAL, 22)
+		b.setup(tr("%s\n%s") % [who, tr("Silenciado") if on else tr("Silenciar")], UI.DANGER if on else UI.NEUTRAL, 22)
 		b.position = Vector2(x, 0)
 		b.size = Vector2(204, 80)
 		_mute_row.add_child(b)
@@ -170,7 +170,7 @@ func _fill_mute_row() -> void:
 		x += 216.0
 	if x == 0.0:
 		var lb := Label.new()
-		lb.text = "Si alguien molesta, aquí podrás silenciarlo."
+		lb.text = tr("Si alguien molesta, aquí podrás silenciarlo.")
 		lb.add_theme_font_size_override("font_size", UI.CAPTION)
 		lb.add_theme_color_override("font_color", UI.CREAM_MUTED)
 		lb.size = Vector2(W - 40, 80)
@@ -214,14 +214,15 @@ func _add_line(msg: Dictionary) -> void:
 	_lines += 1
 	_log.push_bold()
 	_log.push_color(UI.GOLD if mine else team.lightened(0.45))
-	_log.add_text("Tú" if mine else str(msg.name))
+	_log.add_text(tr("Tú") if mine else str(msg.name))
 	_log.pop()
 	_log.pop()
 	_log.add_text(":  ")
 	if int(msg.kind) == EMOJI:
 		_log.add_image(EMOJIS[clampi(str(msg.text).to_int(), 0, EMOJIS.size() - 1)], 38, 38)
 	else:
-		_log.add_text(str(msg.text))
+		# Las frases rápidas viajan en español: cada uno las lee en su idioma.
+		_log.add_text(tr(str(msg.text)) if PHRASES.has(str(msg.text)) else str(msg.text))
 
 
 func _button(text: String, color: Color, rect: Rect2, font_size: int) -> FancyButton:

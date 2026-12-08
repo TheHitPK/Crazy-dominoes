@@ -36,7 +36,20 @@ const STYLES := [
 	{"wood": Color(0.13, 0.1, 0.09), "rim": Color(0.62, 0.46, 0.16), "grain": Color(0.35, 0.27, 0.12), "felt": false, "knots": 2, "gap": 2.0},
 	{"wood": Color(0.09, 0.09, 0.1), "rim": Color(0.2, 0.19, 0.2), "grain": Color(0.85, 0.72, 0.4), "felt": false, "knots": 0, "gap": 0.0, "marble": true},
 	{"wood": Color(0.15, 0.08, 0.28), "rim": Color(0.07, 0.05, 0.13), "grain": Color(0.75, 0.55, 1.0), "felt": true, "knots": 0, "gap": 0.0, "night": true},
+	# Tapete morado y tapete negro con borde dorado.
+	{"wood": Color(0.32, 0.12, 0.42), "rim": Color(0.16, 0.09, 0.07), "grain": Color(0.12, 0.03, 0.18), "felt": true, "knots": 0, "gap": 0.0},
+	{"wood": Color(0.1, 0.1, 0.11), "rim": Color(0.55, 0.4, 0.14), "grain": Color(0.0, 0.0, 0.0), "felt": true, "knots": 0, "gap": 0.0},
+	# Mármol blanco con vetas grises.
+	{"wood": Color(0.9, 0.89, 0.86), "rim": Color(0.36, 0.34, 0.33), "grain": Color(0.4, 0.4, 0.45), "felt": false, "knots": 0, "gap": 0.0, "marble": true},
+	# Cuero marrón con costura.
+	{"wood": Color(0.45, 0.25, 0.13), "rim": Color(0.18, 0.1, 0.06), "grain": Color(0.95, 0.82, 0.55), "felt": true, "knots": 0, "gap": 0.0, "stitch": true},
+	# Arena de playa con ondas que deja el viento.
+	{"wood": Color(0.87, 0.74, 0.5), "rim": Color(0.42, 0.3, 0.17), "grain": Color(0.55, 0.42, 0.25), "felt": true, "knots": 0, "gap": 0.0, "sand": true},
+	# Tricolor: las franjas de la bandera, apagadas para que las fichas se lean.
+	{"wood": Color(0.0, 0.2, 0.6), "rim": Color(0.12, 0.09, 0.07), "grain": Color(1, 1, 1), "felt": true, "knots": 0, "gap": 0.0, "flag": true},
 ]
+## Franjas del tapete tricolor (amarillo, azul, rojo), ya oscurecidas.
+const FLAG := [Color(0.62, 0.5, 0.06), Color(0.04, 0.17, 0.45), Color(0.52, 0.08, 0.12)]
 
 
 static func outer() -> Rect2:
@@ -135,10 +148,16 @@ func _draw() -> void:
 
 	if st.get("marble", false):
 		_draw_marble(inner, st, rng)
+	elif st.get("flag", false):
+		_draw_flag(inner, st, rng)
 	elif st.felt:
 		_draw_felt(inner, st, rng)
 		if st.get("night", false):
 			_draw_night(inner, st, rng)
+		elif st.get("stitch", false):
+			_draw_stitch(inner, st)
+		elif st.get("sand", false):
+			_draw_sand(inner, st, rng)
 	else:
 		# Las tablas corren a lo largo de la mesa: se dibujan "tumbadas" con los
 		# ejes intercambiados.
@@ -255,6 +274,64 @@ func _draw_night(r: Rect2, st: Dictionary, rng: RandomNumberGenerator) -> void:
 			pts.append(p)
 		draw_polyline(pts, Color(light, 0.12), 9.0, true)
 		draw_polyline(pts, Color(light, 0.35), 2.5, true)
+
+
+## Cuero: costura punteada alrededor y algunas arrugas suaves.
+func _draw_stitch(r: Rect2, st: Dictionary) -> void:
+	var line := r.grow(-26.0)
+	var thread := Color(st.grain, 0.75)
+	var corners := [line.position, Vector2(line.end.x, line.position.y), line.end, Vector2(line.position.x, line.end.y)]
+	for k in 4:
+		var a: Vector2 = corners[k]
+		var b: Vector2 = corners[(k + 1) % 4]
+		var n := int(a.distance_to(b) / 18.0)
+		for i in n:
+			draw_line(a.lerp(b, (i + 0.15) / n), a.lerp(b, (i + 0.65) / n), thread, 3.0, true)
+	for i in 5:
+		var y := r.position.y + r.size.y * (0.15 + 0.17 * i)
+		draw_line(Vector2(r.position.x + 60.0, y), Vector2(r.end.x - 60.0, y + 30.0), Color(0, 0, 0, 0.06), 14.0, true)
+
+
+## Arena: granos claros y oscuros y ondas curvas.
+func _draw_sand(r: Rect2, st: Dictionary, rng: RandomNumberGenerator) -> void:
+	for i in 900:
+		var p := Vector2(rng.randf_range(r.position.x, r.end.x), rng.randf_range(r.position.y, r.end.y))
+		draw_circle(p, rng.randf_range(0.6, 1.6), Color(1, 1, 1, 0.12) if i % 2 == 0 else Color(st.grain, 0.18))
+	var y := r.position.y + 40.0
+	while y < r.end.y:
+		# Cada onda: la sombra y, justo encima, el lado al que le da el sol.
+		var shade := PackedVector2Array()
+		var lit := PackedVector2Array()
+		for q in 25:
+			var x := r.position.x + r.size.x * q / 24.0
+			var wy := y + sin(x * 0.02 + y) * 10.0
+			shade.append(Vector2(x, wy))
+			lit.append(Vector2(x, wy - 3.0))
+		draw_polyline(shade, Color(st.grain, 0.22), 3.0, true)
+		draw_polyline(lit, Color(1, 1, 1, 0.1), 1.5, true)
+		y += rng.randf_range(70.0, 110.0)
+
+
+## Tricolor: tres franjas de tapete a lo alto de la mesa y el arco de ocho
+## estrellas en la azul.
+func _draw_flag(r: Rect2, st: Dictionary, rng: RandomNumberGenerator) -> void:
+	var band := r.size.y / 3.0
+	for k in 3:
+		draw_rect(Rect2(r.position.x, r.position.y + band * k, r.size.x, band), FLAG[k])
+	# Pelusa del paño, como en los otros tapetes.
+	for i in 1400:
+		var p := Vector2(rng.randf_range(r.position.x, r.end.x), rng.randf_range(r.position.y, r.end.y))
+		var d := Vector2(rng.randf_range(-4, 4), rng.randf_range(-4, 4))
+		draw_line(p, p + d, Color(1, 1, 1, 0.04) if i % 2 == 0 else Color(0, 0, 0, 0.07), 1.0)
+	var c := Vector2(r.get_center().x, r.position.y + band * 1.72)
+	for k in 8:
+		var a := PI + PI * (k + 0.5) / 8.0
+		var p := c + Vector2(cos(a) * r.size.x * 0.3, sin(a) * band * 0.5)
+		var star := PackedVector2Array()
+		for q in 10:
+			star.append(p + Vector2.from_angle(-PI * 0.5 + PI * q / 5.0) * (16.0 if q % 2 == 0 else 6.5))
+		draw_colored_polygon(star, Color(st.grain, 0.45))
+	_outline(r.grow(-16.0), 2, Color(1.0, 0.95, 0.7, 0.16), 10)
 
 
 func _draw_vignette(r: Rect2) -> void:

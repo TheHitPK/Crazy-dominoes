@@ -39,6 +39,35 @@ README.md; aquí va lo que no se deduce leyendo el código.
 - Salir a mitad de una partida de torneo cuenta como derrota
   (`Game.leave_match`, también con el botón atrás de Android).
 
+## Idiomas
+
+- Español, inglés, portugués y francés (`Idioma.LANGS`). Se elige en Ajustes;
+  si no, el del teléfono, y si el juego no lo tiene, inglés.
+- El texto sigue escrito en español en el código y esa frase es la clave de
+  `scripts/textos.gd` (`"texto": [en, pt, fr]`). Label y Button se traducen
+  solos si su texto es exactamente una clave. Lo que lleva números o nombres
+  se traduce antes de rellenarlo: `tr("Nivel %d") % n`. En funciones
+  estáticas, `Idioma.t()`. Lo que se dibuja a mano (`draw_string`) usa
+  `atr(text)`.
+- Un texto nuevo de la interfaz necesita su fila en `textos.gd`, con los mismos
+  `%d`/`%s` y en el mismo orden. Si falta, sale en español.
+- Los nombres de listas (modos, dificultades, copas, skins) son claves:
+  tradúcelos con `tr()` al meterlos en una frase.
+- El servidor no traduce: sus errores y los nombres de liga viajan en español
+  y el teléfono los traduce al mostrarlos (`Idioma.words` para "Oro II").
+- Los dichos venezolanos quedan en español (la voz es en español); solo se
+  traducen las formas de pasar.
+- Prueba: `-- --lang=en` (no se guarda).
+
+## Frases y voces
+
+- Las frases de la partida están en `scripts/dichos.gd`; sus audios van en
+  `audio/dichos/<id>/` y el "¡cerraooo!" de la tranca en `audio/tranca/`.
+  Solo se muestran en este teléfono y no viajan por la red.
+- Las voces son solo grabaciones del usuario: no metas voces sintéticas.
+- Al pasar sale una de las frases con `"on": "pase"`; si no tiene audio,
+  suena `audio/pass/` o el pitido.
+
 ## Ranked en línea y cuentas (Supabase)
 
 - Órdenes en el nodo `/root/Main/Net/Ranked` (clase `RankedNet` de `net.gd`).
@@ -92,6 +121,22 @@ README.md; aquí va lo que no se deduce leyendo el código.
   `preload`, para que el servidor no las necesite. Sigue igual con las nuevas.
 - Con `--server`, `main.gd` sale antes de crear sonido o interfaz: no metas
   ahí nada que necesite pantalla.
+
+## Android (Gradle) y enlaces de invitación
+
+- La APK se compila con Gradle (`gradle_build/use_gradle_build=true`) porque
+  `android/build/` lleva cambios propios: los `intent-filter` de los enlaces de
+  invitación en `src/main/AndroidManifest.xml` y la lectura del enlace en
+  `src/main/java/com/godot/game/GodotApp.java` (`takeInviteLink`, que
+  `main.gd` lee con `JavaClassWrapper`). **No reinstales la plantilla de
+  Android sin volver a poner esos cambios.**
+- `android/build/libs/` no va en git (más de 100 MB): tras clonar, ejecuta
+  `python tools/preparar_android.py`.
+- El enlace https solo abre la app si `web/.well-known/assetlinks.json` lleva
+  la huella SHA-256 de la firma con la que se instaló (ahora la de
+  depuración). Al publicar en Google Play hay que añadir la de la clave de
+  firma de la app de Play Console. Sin eso, `web/invitar.html` intenta abrir
+  la app con `intent://` y, si no está, lleva al juego web con el código.
 
 ## Web
 

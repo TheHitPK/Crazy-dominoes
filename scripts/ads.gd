@@ -90,7 +90,7 @@ func _simulated(rewarded: bool) -> bool:
 	var watched := [false]
 	# Con premio se puede cerrar antes (sin premio); a pantalla completa, no.
 	var skip := FancyButton.new()
-	skip.setup("Saltar (sin premio)", UI.NEUTRAL, UI.CAPTION)
+	skip.setup(tr("Saltar (sin premio)"), UI.NEUTRAL, UI.CAPTION)
 	skip.position = Vector2(170, 470)
 	skip.size = Vector2(300, 70)
 	skip.visible = rewarded
@@ -98,14 +98,14 @@ func _simulated(rewarded: bool) -> bool:
 	var closed := [false]
 	skip.pressed.connect(func() -> void: closed[0] = true)
 	for left in range(secs, 0, -1):
-		_count_lbl.text = "El anuncio termina en %d…" % left
+		_count_lbl.text = tr("El anuncio termina en %d…") % left
 		await get_tree().create_timer(1.0).timeout
 		if closed[0]:
 			break
 	skip.queue_free()
 	if not closed[0]:
 		watched[0] = true
-		_count_lbl.text = "¡Listo! Ya puedes cerrarlo." if rewarded else ""
+		_count_lbl.text = tr("¡Listo! Ya puedes cerrarlo.") if rewarded else ""
 		_close_btn.visible = true
 		await _close_btn.pressed
 	_layer.visible = false
@@ -125,7 +125,7 @@ func _build() -> void:
 	_box.size = Vector2(640, 600)
 	_layer.add_child(_box)
 	UISkin.dress(_box)
-	var t := _text("Anuncio de prueba", UI.TITLE, Rect2(0, 20, 640, 60))
+	var t := _text(tr("Anuncio de prueba"), UI.TITLE, Rect2(0, 20, 640, 60))
 	UISkin.title(t)
 	var icon := TextureRect.new()
 	icon.texture = UISkin.tex("kit_icon_video")
@@ -133,11 +133,11 @@ func _build() -> void:
 	icon.position = Vector2(256, 100)
 	icon.size = Vector2(128, 128)
 	_box.add_child(icon)
-	_text("Aquí saldrá un anuncio de Google AdMob cuando la app esté publicada.", UI.CAPTION,
+	_text(tr("Aquí saldrá un anuncio de Google AdMob cuando la app esté publicada."), UI.CAPTION,
 			Rect2(40, 240, 560, 100)).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_count_lbl = _text("", UI.BODY, Rect2(0, 360, 640, 60))
 	_close_btn = FancyButton.new()
-	_close_btn.setup("Cerrar", UI.PRIMARY, UI.BUTTON)
+	_close_btn.setup(tr("Cerrar"), UI.PRIMARY, UI.BUTTON)
 	_close_btn.position = Vector2(190, 470)
 	_close_btn.size = Vector2(260, UI.TOUCH)
 	_box.add_child(_close_btn)

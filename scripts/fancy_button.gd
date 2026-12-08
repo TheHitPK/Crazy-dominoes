@@ -2,6 +2,10 @@ extends Button
 ## Botón con relieve y animación de escala al pasar el ratón y al pulsar.
 
 const UISkin = preload("res://scripts/ui_skin.gd")
+const Sfx = preload("res://scripts/sfx.gd")
+
+## Sonido al pulsar (ver Sfx.ui). Vacío = sin sonido.
+var press_sound := "click"
 
 var _tw: Tween
 var _pulse: Tween
@@ -38,6 +42,9 @@ func setup(txt: String, color: Color, font_size: int = 24) -> void:
 	mouse_entered.connect(_scale_to.bind(1.08, 0.22))
 	mouse_exited.connect(_scale_to.bind(1.0, 0.22))
 	button_down.connect(_scale_to.bind(0.93, 0.08))
+	pressed.connect(func() -> void:
+		if press_sound != "":
+			Sfx.ui(press_sound))
 	# En pantalla táctil no hay "mouse_exited" al levantar el dedo: vuelve a su tamaño.
 	button_up.connect(_scale_to.bind(1.0, 0.18))
 
@@ -142,7 +149,9 @@ func _draw() -> void:
 	if _fit_set != 0 and now != _fit_set and not _fit_pending:
 		_fit_base = now
 		_fit_key = ""
-	var key := "%s|%d|%d" % [text, int(size.x), _fit_base]
+	# Se mide el texto ya traducido, que es el que se ve (ver idioma.gd).
+	var shown := atr(text)
+	var key := "%s|%d|%d" % [shown, int(size.x), _fit_base]
 	if key == _fit_key:
 		return
 	_fit_key = key
@@ -155,7 +164,7 @@ func _draw() -> void:
 	var fs := _fit_base
 	# Con varias líneas ("Difícil", "nivel 3") cuenta la más larga.
 	var widest := ""
-	for line in text.split("\n"):
+	for line in shown.split("\n"):
 		if line.length() > widest.length():
 			widest = line
 	while fs > 14 and font.get_string_size(widest, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > room:

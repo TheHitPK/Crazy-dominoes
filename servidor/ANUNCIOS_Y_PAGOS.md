@@ -35,8 +35,8 @@ Play y los precios del juego se equilibran sin tocar la consola.
 
 ### 1. Cuentas (tú)
 - **Google Play Console**: 25 US$, pago único. Crea la app con el nombre de
-  paquete definitivo. Ahora mismo es `com.example.$genname` en
-  `export_presets.cfg` y hay que cambiarlo **antes** de publicar.
+  paquete definitivo, `com.superyoggos.crazydominoes` (ya puesto en
+  `export_presets.cfg`; no se puede cambiar después de publicar).
 - **AdMob**: es gratis. Crea la app, un bloque "Bonificado" y otro
   "Intersticial", y apunta el ID de la app (`ca-app-pub-…~…`) y los dos IDs de
   bloque.

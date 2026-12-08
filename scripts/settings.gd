@@ -15,9 +15,11 @@ const ACCENTS := [Color(0.85, 0.1, 0.22), Color(0.95, 0.4, 0.65), Color(0.55, 0.
 const HAND_NAMES := ["Natural", "Uñas largas pintadas", "Guantes"]
 ## Fichas y mesas: mismo orden que Tile.STYLES, Table.STYLES y Wallet.PRICES.
 const TILE_NAMES := ["Marfil clásico", "Madera", "Cerámica", "Ébano", "Puntos de colores", "Piedra rústica",
-		"Mármol", "Caribe", "Rubí", "Oro", "Neón", "Catatumbo"]
+		"Mármol", "Caribe", "Rubí", "Oro", "Neón", "Catatumbo", "Perla", "Jade", "Hielo", "Carbono",
+		"Tricolor", "Diamante"]
 const TABLE_NAMES := ["Roble", "Nogal oscuro", "Pino claro", "Caoba", "Tapete verde", "Tablones rústicos",
-		"Tapete azul", "Tapete de casino", "Bambú", "Ébano y oro", "Mármol negro", "Noche Catatumbo"]
+		"Tapete azul", "Tapete de casino", "Bambú", "Ébano y oro", "Mármol negro", "Noche Catatumbo",
+		"Tapete morado", "Tapete negro", "Mármol blanco", "Cuero", "Arena de playa", "Tricolor"]
 const DRINK_NAMES := ["Refresco", "Cerveza", "Limonada", "Café", "Agua"]
 
 const SHOW_HANDS_NAMES := ["Ocultas", "Visibles"]
@@ -35,7 +37,8 @@ static var data := {"skin": 1, "hand_style": 0, "accent": 0, "tile_style": 0, "t
 ## Datos para jugar con amigos: nombre y, a distancia, dirección del servidor.
 ## "player_id" es una clave privada de esta instalación (ver player_token) y
 ## "last_code", la última sala en línea, para volver a ella con un toque.
-static var profile := {"name": "", "server": "", "player_id": "", "last_code": ""}
+## "lang": idioma elegido en Ajustes ("" = el del teléfono; ver idioma.gd).
+static var profile := {"name": "", "server": "", "player_id": "", "last_code": "", "lang": ""}
 ## Sonido: 1 = activado, 0 = silenciado. "pass_voice" son los audios grabados
 ## que suenan al pasar; "sfx", el resto de efectos; "music", la música de fondo;
 ## "vibrate", la vibración del teléfono al poner ficha y al dominar.
@@ -124,7 +127,7 @@ const NAME_MAX := 12
 static func player_name() -> String:
 	var n := str(profile.name).strip_edges()
 	if n == "":
-		n = "Jugador%d" % randi_range(1000, 9999)
+		n = str(TranslationServer.translate("Jugador")) + str(randi_range(1000, 9999))
 		set_player_name(n)
 	return n
 

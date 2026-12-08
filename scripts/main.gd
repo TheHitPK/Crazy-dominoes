@@ -28,6 +28,7 @@ extends Node
 ##   --online        abre directamente la pantalla "Jugar con amigos"
 ##   --ranked        abre directamente la pantalla del ranked en línea
 ##   --server-addr=D usa la dirección D en lugar del servidor de Render (pruebas)
+##   --lang=en       idioma de la sesión: es, en, pt o fr (no se guarda)
 ##   --square        fuerza la mesa cuadrada de la web de escritorio
 ##   --look=k:v,...  fuerza ajustes de aspecto, p. ej. --look=tile_style:1,hand_style:2
 ##   --speed=X       multiplica la velocidad del juego
@@ -39,6 +40,9 @@ extends Node
 ##   --net-join=DIR        entra en la sala de DIR (wifi) o en TEST (dedicado, con --net-code)
 ##   --net-code=TEST       código de sala para --net-join
 ##   --net-idle            en la partida de prueba no juega solo: deja que se acabe el tiempo del turno
+##   --invite=CODIGO       abre como desde un enlace de invitación y entra en esa sala
+##   --info=N              abre en el menú la explicación (bombilla) del modo N (0..3)
+##   --welcome             abre en el menú la bienvenida de la primera vez (partida guiada)
 ##   --perf                escribe cada 2 s las imágenes por segundo, llamadas de dibujo y tiempo de CPU
 ##   --net-humans=N        el anfitrión empieza cuando haya N personas (por defecto 2)
 ##   --net-name=NOMBRE     nombre del jugador de prueba
@@ -67,6 +71,7 @@ const Daily = preload("res://scripts/daily_challenge.gd")
 const Ranked = preload("res://scripts/ranked.gd")
 const Ads = preload("res://scripts/ads.gd")
 const Intro = preload("res://scripts/intro.gd")
+const Idioma = preload("res://scripts/idioma.gd")
 
 const BASE_SIZE := Vector2(720, 1280)
 ## Pruebas: --event con --auto (la CPU juega por ti la partida del evento).
@@ -123,6 +128,10 @@ func _ready() -> void:
 	net.closed.connect(_on_net_closed)
 
 	Settings.load_settings()
+	if args.has("--lang"):
+		# Pruebas: idioma de esta sesión (no se guarda).
+		Settings.profile.lang = str(args["--lang"])
+	Idioma.apply()
 	Settings.apply_performance()
 	Wallet.load_wallet()
 	Wallet.sanitize_look()
@@ -164,6 +173,8 @@ func _ready() -> void:
 		_switch(_make_game.bind(diff, args.has("--auto"), args.has("--paid")))
 		if args.has("--options"):
 			current.call_deferred("_show_options")
+	elif args.has("--invite"):
+		_switch(_make_online.bind("", false, false, invite_code_from("sala=" + str(args["--invite"]))))
 	elif args.has("--online") or args.has("--ranked"):
 		_switch(_make_online.bind("", args.has("--ranked")))
 	elif args.has("--event"):
@@ -195,7 +206,14 @@ func _play_intro() -> void:
 	intro.sfx = sfx
 	layer.add_child(intro)
 	await intro.finished
-	_switch(_make_menu)
+	# Abierta desde un enlace de invitación: directo a la sala del amigo.
+	_take_invite()
+	if _invite != "":
+		var code := _invite
+		_invite = ""
+		_switch(_make_online.bind("", false, false, code))
+	else:
+		_switch(_make_menu)
 	var tw := intro.create_tween()
 	tw.tween_property(intro, "modulate:a", 0.0, 0.4)
 	tw.tween_callback(layer.queue_free)
@@ -266,6 +284,10 @@ func _notification(what: int) -> void:
 	# Al minimizar, se suelta el campo de texto en uso y se esconde el teclado:
 	# si no, al volver Android deja a la vista la caja de texto del teclado (una
 	# franja blanca encima del juego).
+	# La app ya abierta recibe un enlace de invitación (Android la trae al frente).
+	if what == NOTIFICATION_APPLICATION_RESUMED and current != null:
+		_take_invite()
+		_use_invite()
 	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
 		if is_inside_tree():
 			get_viewport().gui_release_focus()
@@ -293,7 +315,7 @@ func _on_net_closed() -> void:
 	# Se cayó la red en mitad de la partida (o se minimizó el juego en Android):
 	# la pantalla en línea vuelve sola a la sala si sabe su código.
 	if current is Game:
-		_switch(_make_online.bind("Se perdió la conexión con la sala.", false, true))
+		_switch(_make_online.bind(tr("Se perdió la conexión con la sala."), false, true))
 
 
 func _make_menu(panel: String = "") -> Node:
@@ -308,9 +330,10 @@ func _make_menu(panel: String = "") -> Node:
 	return m
 
 
-func _make_online(notice: String, ranked: bool = false, rejoin: bool = false) -> Node:
+func _make_online(notice: String, ranked: bool = false, rejoin: bool = false, invite: String = "") -> Node:
 	var o: Online = Online.new()
 	o.rejoin = rejoin
+	o.invite_code = invite
 	o.sfx = sfx
 	o.net = net
 	o.notice = notice
@@ -406,6 +429,59 @@ func _switch(maker: Callable) -> void:
 		var next := _queued
 		_queued = Callable()
 		_switch(next)
+	elif _invite != "":
+		# Una invitación que llegó en mitad de una partida se usa al salir de ella.
+		_use_invite.call_deferred()
+
+
+# ------------------------------------------------------- enlaces de invitación
+
+## Código de sala de un enlace de invitación aún sin usar.
+var _invite := ""
+var _web_invite_read := false
+
+
+## Recoge el enlace con el que se abrió la app (Android: lo guarda GodotApp.java
+## en android/build; web: ?sala= en la dirección) y se queda con su código.
+func _take_invite() -> void:
+	var link := ""
+	if OS.get_name() == "Android":
+		var app = JavaClassWrapper.wrap("com.godot.game.GodotApp")
+		if app != null and app.has_method("takeInviteLink"):
+			link = str(app.takeInviteLink())
+	elif OS.has_feature("web") and not _web_invite_read:
+		_web_invite_read = true
+		link = str(JavaScriptBridge.eval("window.location.search", true))
+	var code := invite_code_from(link)
+	if code != "":
+		_invite = code
+
+
+## "…invitar.html?sala=abcd" -> "ABCD" (vacío si no trae un código de 4).
+static func invite_code_from(link: String) -> String:
+	var at := link.find("sala=")
+	if at < 0:
+		return ""
+	var code := ""
+	for ch in link.substr(at + 5, 8).to_upper():
+		if (ch >= "A" and ch <= "Z") or (ch >= "0" and ch <= "9"):
+			code += ch
+		else:
+			break
+	return code if code.length() == 4 else ""
+
+
+## Lleva a la sala de la invitación pendiente, salvo en mitad de una partida o
+## de otra sala (entonces espera: ver el final de _switch).
+func _use_invite() -> void:
+	if _invite == "" or _busy or current is Game:
+		return
+	if current is Online and not net.room_info.is_empty():
+		return
+	var code := _invite
+	_invite = ""
+	net.leave()
+	_switch(_make_online.bind("", false, false, code))
 
 
 ## Cliente de prueba: crea o entra en una sala y juega solo.

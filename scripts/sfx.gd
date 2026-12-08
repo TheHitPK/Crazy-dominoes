@@ -15,7 +15,9 @@ const CLIP_DIR := "res://audio/"
 ## Volumen de la música, por debajo de los efectos para que no los tape.
 const MUSIC_DB := -15.0
 ## Efectos con audios grabados (voces): los silencia el ajuste "Audios de voz".
-const VOICE_IDS := ["pass", "drink"]
+## Las frases de dichos.gd ("dicho_<id>") también lo son.
+const VOICE_IDS := ["pass", "drink", "blocked"]
+const Dichos = preload("res://scripts/dichos.gd")
 
 var _streams := {}
 ## Audios grabados por id de efecto.
@@ -32,9 +34,24 @@ var _music_wanted := false
 var _players: Array = []
 var _next := 0
 var _rng := RandomNumberGenerator.new()
+## El que suena en el juego, para que los botones (fancy_button.gd,
+## round_button.gd) suenen solos sin que cada pantalla lo conecte.
+static var main: Node
+## Último momento en que sonó cada efecto: el mismo efecto dos veces en menos
+## de SAME_GAP_MS suena una sola (un botón que ya tenía su sonido conectado y
+## además el automático).
+var _last_at := {}
+const SAME_GAP_MS := 60
+
+
+## Sonido de interfaz desde cualquier sitio (no hace nada en el servidor).
+static func ui(id: String, pitch: float = 1.0) -> void:
+	if main != null and is_instance_valid(main):
+		main.play(id, pitch)
 
 
 func _ready() -> void:
+	main = self
 	_rng.seed = 7
 	for i in 8:
 		var p := AudioStreamPlayer.new()
@@ -45,7 +62,21 @@ func _ready() -> void:
 	add_child(_voice)
 	_streams["clack"] = _wav(_mix([_noise(0.09, 70.0, 0.8), _tone(1800.0, 0.09, 90.0, 0.4), _tone(320.0, 0.09, 40.0, 0.6)]))
 	_streams["tick"] = _wav(_mix([_noise(0.035, 160.0, 0.5), _tone(2400.0, 0.035, 160.0, 0.3)]))
-	_streams["click"] = _wav(_tone(900.0, 0.06, 60.0, 0.5))
+	# Sonidos de interfaz suaves: un "pop" redondo para los botones, un soplo
+	# al abrir y cerrar paneles, un roce al pasar tarjetas y un clic doble para
+	# los interruptores. Bajos de volumen: acompañan, no molestan.
+	_streams["click"] = _wav(_mix([_sweep(760.0, 430.0, 0.055, 75.0, 0.32), _noise(0.012, 400.0, 0.05)]))
+	_streams["open"] = _wav(_whoosh(0.16, true, 0.16))
+	_streams["close"] = _wav(_whoosh(0.13, false, 0.12))
+	_streams["swipe"] = _wav(_whoosh(0.12, true, 0.1))
+	_streams["toggle"] = _wav(_mix([_sweep(1050.0, 820.0, 0.04, 90.0, 0.22),
+			_delay(_sweep(1300.0, 1000.0, 0.04, 90.0, 0.18), 0.05)]))
+	_streams["lift"] = _wav(_sweep(520.0, 680.0, 0.05, 70.0, 0.18))
+	# Entrada del logo del estudio (intro.gd): el cartel salta, el personaje asoma
+	# y las estrellitas brillan.
+	_streams["pop"] = _wav(_mix([_sweep(260.0, 880.0, 0.1, 28.0, 0.45), _noise(0.02, 220.0, 0.08)]))
+	_streams["boing"] = _wav(_sweep(420.0, 980.0, 0.16, 14.0, 0.3))
+	_streams["sparkle"] = _wav(_mix([_seq([1568.0, 2093.0, 2637.0, 3136.0], 0.06, 30.0), _tone(4186.0, 0.3, 12.0, 0.05)]))
 	_streams["bad"] = _wav(_tone(150.0, 0.14, 18.0, 0.6))
 	_streams["pass"] = _wav(_seq([420.0, 300.0], 0.11, 22.0))
 	_streams["shuffle"] = _wav(_shuffle())
@@ -61,6 +92,14 @@ func _ready() -> void:
 		_streams["thunder"] = thunder[0]
 	_clips["pass"] = _load_folder(CLIP_DIR + "pass")
 	_clips["drink"] = _load_folder(CLIP_DIR + "drinks")
+	# Tranca: el "¡cerraooo!" grabado de res://audio/tranca/; sin grabaciones (o
+	# con las voces apagadas), un golpe seco de mano sobre la mesa.
+	_clips["blocked"] = _load_folder(CLIP_DIR + "tranca")
+	_streams["blocked"] = _wav(_mix([_tone(85.0, 0.4, 7.0, 0.7), _noise(0.12, 35.0, 0.55),
+			_tone(170.0, 0.22, 14.0, 0.3)]))
+	# Frases de la partida: una carpeta por frase. Sin audios, solo el bocadillo.
+	for id: String in Dichos.LIST.keys():
+		_clips["dicho_" + id] = _load_folder(CLIP_DIR + "dichos/" + id)
 	_sets = {"game": _load_folder(CLIP_DIR + "music"), "menu": _load_folder(CLIP_DIR + "menu"),
 			"event": _load_folder(CLIP_DIR + "event")}
 	_tracks = _sets.game
@@ -121,10 +160,14 @@ func has_voice(id: String) -> bool:
 
 
 func play(id: String, pitch: float = 1.0) -> void:
+	var now := Time.get_ticks_msec()
+	if now - int(_last_at.get(id, -1000)) < SAME_GAP_MS:
+		return
+	_last_at[id] = now
 	var stream: AudioStream = _streams.get(id)
 	var clips: Array = _clips.get(id, [])
 	# Los audios grabados y el resto de efectos se silencian por separado (ver Settings.audio).
-	if id in VOICE_IDS and Settings.audio.pass_voice == 0:
+	if (id in VOICE_IDS or id.begins_with("dicho_")) and Settings.audio.pass_voice == 0:
 		clips = []
 	if clips.is_empty() and Settings.audio.sfx == 0:
 		return
@@ -183,6 +226,43 @@ func _tone(freq: float, dur: float, decay: float, vol: float) -> PackedFloat32Ar
 	return out
 
 
+## Tono que se desliza de f0 a f1 (un "pop" si baja, un "tic" que sube si sube).
+func _sweep(f0: float, f1: float, dur: float, decay: float, vol: float) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	var n := int(dur * RATE)
+	out.resize(n)
+	var phase := 0.0
+	for i in n:
+		var t := float(i) / RATE
+		phase += TAU * lerpf(f0, f1, t / dur) / RATE
+		# Ataque de 3 ms para que no chasquee al empezar.
+		out[i] = sin(phase) * exp(-t * decay) * vol * minf(1.0, t / 0.003)
+	return out
+
+
+## Soplo de aire filtrado que sube (rising) o baja de tono.
+func _whoosh(dur: float, rising: bool, vol: float) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	var n := int(dur * RATE)
+	out.resize(n)
+	var last := 0.0
+	for i in n:
+		var t := float(i) / n
+		var cut := lerpf(0.04, 0.35, t if rising else 1.0 - t)
+		last = lerpf(last, _rng.randf_range(-1.0, 1.0), cut)
+		out[i] = last * sin(PI * t) * vol
+	return out
+
+
+## Silencio de `secs` delante de un sonido (para encadenar dos en un _mix).
+func _delay(samples: PackedFloat32Array, secs: float) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	out.resize(int(secs * RATE))
+	out.fill(0.0)
+	out.append_array(samples)
+	return out
+
+
 func _noise(dur: float, decay: float, vol: float) -> PackedFloat32Array:
 	var out := PackedFloat32Array()
 	var n := int(dur * RATE)
@@ -196,7 +276,14 @@ func _noise(dur: float, decay: float, vol: float) -> PackedFloat32Array:
 
 
 func _mix(parts: Array) -> PackedFloat32Array:
-	var out: PackedFloat32Array = parts[0].duplicate()
+	var longest := 0
+	for k in parts.size():
+		if parts[k].size() > parts[longest].size():
+			longest = k
+	var out := PackedFloat32Array()
+	out.resize(parts[longest].size())
+	out.fill(0.0)
+	parts = [out] + parts
 	for k in range(1, parts.size()):
 		var part: PackedFloat32Array = parts[k]
 		for i in mini(out.size(), part.size()):

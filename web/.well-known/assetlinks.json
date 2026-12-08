@@ -1,0 +1,10 @@
+[{
+  "relation": ["delegate_permission/common.handle_all_urls"],
+  "target": {
+    "namespace": "android_app",
+    "package_name": "com.superyoggos.crazydominoes",
+    "sha256_cert_fingerprints": [
+      "FF:56:D7:86:48:C0:BC:E3:3C:6A:91:CA:1A:4A:18:05:41:59:8B:EA:EF:3D:C6:86:E8:02:D5:26:A7:60:7B:CE"
+    ]
+  }
+}]

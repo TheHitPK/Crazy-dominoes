@@ -10,6 +10,7 @@ extends RefCounted
 
 const Wallet = preload("res://scripts/wallet.gd")
 const Stats = preload("res://scripts/stats.gd")
+const Idioma = preload("res://scripts/idioma.gd")
 
 const PATH := "user://tournament.cfg"
 ## Copas: entrada, nivel para entrar y dificultad de la CPU en cada ronda.
@@ -67,9 +68,9 @@ static func round_no() -> int:
 static func cant_enter(index: int) -> String:
 	var c: Dictionary = CUPS[index]
 	if Wallet.level() < int(c.level):
-		return "Se desbloquea en el nivel %d." % c.level
+		return Idioma.t("Se desbloquea en el nivel %d.") % c.level
 	if Wallet.coins() < int(c.entry):
-		return "Te faltan %d monedas para la entrada." % (int(c.entry) - Wallet.coins())
+		return Idioma.t("Te faltan %d monedas para la entrada.") % (int(c.entry) - Wallet.coins())
 	return ""
 
 

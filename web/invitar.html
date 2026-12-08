@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Crazy Dominoes · Invitación</title>
+<!-- Enlace de invitación (Online._invite). Con la app instalada, Android abre
+     la app directamente (App Links, ver .well-known/assetlinks.json) y esta
+     página ni se ve. Si no: en Android intenta abrir la app y, si no está,
+     va al juego web con el código; en otro equipo, directo al juego web. -->
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; min-height: 100vh; background: #1a0f08; color: #f6e7c8;
+         font-family: system-ui, sans-serif; text-align: center;
+         display: flex; flex-direction: column; justify-content: center; padding: 24px 16px; box-sizing: border-box; }
+  h1 { color: #f2c75a; font-family: Georgia, serif; margin: 0 0 8px; }
+  .code { font-size: 40px; font-weight: 800; letter-spacing: 6px; margin: 8px 0 24px; }
+  a { display: block; width: 100%; max-width: 320px; margin: 10px auto; padding: 16px; box-sizing: border-box;
+      border-radius: 14px; color: #fff; font-weight: 700; text-decoration: none; }
+  .app { background: #2f7d32; } .web { background: #6b4a2b; }
+</style>
+</head>
+<body>
+<h1>Crazy Dominoes</h1>
+<p>Te invitaron a jugar en la sala</p>
+<div class="code" id="code"></div>
+<a class="app" id="app" href="#">Abrir en la app</a>
+<a class="web" id="web" href="./">Jugar en el navegador</a>
+<script>
+  const sala = (new URLSearchParams(location.search).get('sala') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4);
+  document.getElementById('code').textContent = sala || '—';
+  const web = './?sala=' + sala;
+  document.getElementById('web').href = web;
+  const android = /Android/i.test(navigator.userAgent);
+  if (!android) {
+    document.getElementById('app').style.display = 'none';
+    location.replace(web);
+  } else {
+    const intent = 'intent://invitar?sala=' + sala + '#Intent;scheme=crazydominoes;package=com.superyoggos.crazydominoes;'
+        + 'S.browser_fallback_url=' + encodeURIComponent(new URL(web, location.href).href) + ';end';
+    document.getElementById('app').href = intent;
+    location.href = intent;
+  }
+</script>
+</body>
+</html>

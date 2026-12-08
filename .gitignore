@@ -5,7 +5,18 @@
 *.apk
 *.apk.idsig
 *.aab
-build/
+/build/
+
+# Plantilla de Android (compilación con Gradle): se sube, porque lleva los
+# cambios para los enlaces de invitación (AndroidManifest.xml y GodotApp.java).
+# Lo que genera cada exportación, no.
+/android/build/build/
+/android/build/.gradle/
+/android/build/assetPackInstallTime/
+/android/build/src/main/assets/
+# Librerías de Godot (más de 100 MB cada una: GitHub no las acepta). Se
+# restauran con: python tools/preparar_android.py
+/android/build/libs/
 
 # Notas de voz originales sin convertir
 audio/originales/

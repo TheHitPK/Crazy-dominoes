@@ -33,6 +33,15 @@ const Stats = preload("res://scripts/stats.gd")
 const Tournament = preload("res://scripts/tournament.gd")
 const Daily = preload("res://scripts/daily_challenge.gd")
 const Ads = preload("res://scripts/ads.gd")
+const Dichos = preload("res://scripts/dichos.gd")
+const Idioma = preload("res://scripts/idioma.gd")
+
+## Frases de la partida (dichos.gd): cuándo salió la última, quién puso la
+## última ficha (dice el "¡cerraooo!") y los dobles que ya se anunciaron como
+## ahorcados en esta mano.
+var _dicho_at := -100000
+var _last_mover := -1
+var _hanged := {}
 
 const BOARD_SCALE := 1.25
 ## Radio (en unidades de pantalla) dentro del cual un toque cuenta como acierto.
@@ -418,7 +427,7 @@ func _play_hand() -> void:
 	state.turn = starter
 	_refresh_score(false)
 	await _announce_start(opening)
-	await _coach("start", "Juegas en pareja con quien tienes enfrente, arriba. Gana la pareja que llegue antes a %d puntos." % target)
+	await _coach("start", tr("Juegas en pareja con quien tienes enfrente, arriba. Gana la pareja que llegue antes a %d puntos.") % target)
 	while not state.is_over():
 		var p := state.turn
 		_set_active(p)
@@ -443,11 +452,11 @@ func _announce_start(opening: bool) -> void:
 	await _animate_deal()
 	var top_double := State.code(State.top, State.top)
 	if opening and state.forced != top_double:
-		_show_banner("Sale el %d/%d: %s" % [State.hi(state.forced), State.lo(state.forced), names[starter]], GOLD)
+		_show_banner(tr("Sale el %d/%d: %s") % [State.hi(state.forced), State.lo(state.forced), tr(names[starter])], GOLD)
 	elif opening:
-		_show_banner("Sale el doble %s: %s" % ["nueve" if State.top == 9 else "seis", names[starter]], GOLD)
+		_show_banner(tr("Sale el doble %s: %s") % [tr("nueve") if State.top == 9 else tr("seis"), tr(names[starter])], GOLD)
 	else:
-		_show_banner("Sales tú" if starter == 0 else "Sale %s" % names[starter], GOLD)
+		_show_banner(tr("Sales tú") if starter == 0 else tr("Sale %s") % tr(names[starter]), GOLD)
 	await _wait(1.0)
 
 
@@ -462,11 +471,11 @@ func _human_turn(moves: Array) -> int:
 		var ok := _playable(t.code)
 		t.tween_marks(1.0 if ok else 0.0, 0.0 if ok else 1.0)
 	_layout_hand(0, 0.2)
-	await _coach("turn", "Te toca. Las fichas que brillan casan con la mesa: arrastra una hasta la mesa o tócala para jugarla.")
+	await _coach("turn", tr("Te toca. Las fichas que brillan casan con la mesa: arrastra una hasta la mesa o tócala para jugarla."))
 	if _two_sided(moves):
-		await _coach("sides", "Esa ficha casa por los dos lados: suéltala en el extremo que quieras, se marcan en dorado.")
+		await _coach("sides", tr("Esa ficha casa por los dos lados: suéltala en el extremo que quieras, se marcan en dorado."))
 	elif _coached.has("turn"):
-		await _coach("hint", "Si dudas, el botón Pista de la derecha te dice la mejor jugada (cuesta unas monedas).")
+		await _coach("hint", tr("Si dudas, el botón Pista de la derecha te dice la mejor jugada (cuesta unas monedas)."))
 	_show_hint_button(true)
 	var mv: int = await _human_done
 	_show_hint_button(false)
@@ -507,6 +516,10 @@ func _cpu_turn(p: int) -> int:
 func _do_move(p: int, mv: int) -> void:
 	var t := _commit_move(p, mv)
 	_refit_board(t)
+	_last_mover = p
+	if board_tiles.size() == 1:
+		# Mano nueva: ningún doble anunciado todavía.
+		_hanged.clear()
 
 	if _last != null:
 		_last.tween_marks(0.0, 0.0)
@@ -528,13 +541,73 @@ func _do_move(p: int, mv: int) -> void:
 		var team := state.team_of(p)
 		scores[team] += state.last_fives
 		_refresh_score(true)
-		_bubble(p, "¡%d!  Cincos" % state.last_fives, 0.9)
+		_bubble(p, tr("¡%d!  Cincos") % state.last_fives, 0.9)
 		_play("point")
+	elif not hand_tiles[p].is_empty():
+		# Con la última ficha habla el fin de mano (dominó o capicúa), no la jugada.
+		_say_move(p, t)
 	if p == 0 and not autoplay:
 		_vibrate(25)
 	if p != 0 and rng.randf() < 0.12:
 		_drink(p)
 	await _wait(0.18)
+
+
+## Zapatero: `team` ganó la partida y nadie más llegó a apuntarse un punto.
+func _zapatero(team: int) -> bool:
+	for q in scores.size():
+		if q != team and (format == State.PAIRS or _seated(q)) and int(scores[q]) > 0:
+			return false
+	return true
+
+
+## Frase de la jugada recién hecha: el doble seis, otro doble, una ficha con
+## un 1 o un doble que se queda sin sitio.
+func _say_move(p: int, t: Tile) -> void:
+	var dead := _new_hanged()
+	if dead >= 0:
+		_hanged[dead] = true
+		_say(p, "ahorcado")
+	elif t.top == t.bottom:
+		_say(p, "cochina" if t.top == 6 else "doble")
+	elif t.top == 1 or t.bottom == 1:
+		_say(p, "uno")
+
+
+## Un doble que aún no salió y ya no puede jugarse: todas las demás fichas de
+## su número están en la mesa y ningún extremo lo muestra. Solo usa lo que se
+## ve en la mesa, así que vale igual en línea. -1 si no hay ninguno nuevo.
+func _new_hanged() -> int:
+	var count := {}
+	var doubles := {}
+	for code: int in state.played:
+		var a := State.hi(code)
+		var b := State.lo(code)
+		if a == b:
+			doubles[a] = true
+		else:
+			count[a] = int(count.get(a, 0)) + 1
+			count[b] = int(count.get(b, 0)) + 1
+	for n in State.top + 1:
+		if _hanged.has(n) or doubles.has(n) or n == state.left or n == state.right:
+			continue
+		if int(count.get(n, 0)) == State.top:
+			return n
+	return -1
+
+
+## El jugador p suelta una frase para ese momento (ver dichos.gd). Las de
+## jugada respetan una pausa entre frase y frase; las de fin de mano (`force`), no.
+func _say(p: int, moment: String, force: bool = false) -> void:
+	var now := Time.get_ticks_msec()
+	if not force and now - _dicho_at < Dichos.GAP_MS:
+		return
+	var id := Dichos.pick(moment, rng)
+	if id == "":
+		return
+	_dicho_at = now
+	_bubble(p, Dichos.text(id), 1.4)
+	_play("dicho_" + id)
 
 
 ## Registra una jugada sin animarla: saca la ficha de la mano, calcula dónde
@@ -607,7 +680,7 @@ func _do_pass(p: int) -> void:
 func _auto_pass() -> void:
 	for t: Tile in hand_tiles[0]:
 		t.tween_marks(0.0, 1.0)
-	await _coach("pass", "No tienes ninguna ficha que case con los extremos: pasas solo y le toca al siguiente.")
+	await _coach("pass", tr("No tienes ninguna ficha que case con los extremos: pasas solo y le toca al siguiente."))
 	await _wait(PASS_PAUSE)
 	for t: Tile in hand_tiles[0]:
 		t.tween_marks(0.0, 0.0)
@@ -615,8 +688,10 @@ func _auto_pass() -> void:
 
 func _announce_pass(p: int) -> void:
 	state.apply_pass()
-	_play("pass")
-	_bubble(p, "¡Paso!")
+	# Una de las formas de pasar de dichos.gd: el bocadillo dice lo mismo que la voz.
+	var id := Dichos.pick("pase", rng)
+	_play("dicho_" + id if sfx != null and sfx.has_voice("dicho_" + id) else "pass")
+	_bubble(p, tr(Dichos.text(id)) if id != "" else tr("¡Paso!"))
 	# Quien pasa aprovecha para echar un trago.
 	if p != 0 and rng.randf() < 0.4:
 		_drink(p)
@@ -644,12 +719,19 @@ func _finish_hand() -> void:
 	_set_active(-1)
 	var res: Dictionary = state.result()
 	if res.blocked:
-		_show_banner("¡TRANCA!", Color(1.0, 0.45, 0.35))
+		_show_banner(tr("¡TRANCA!"), Color(1.0, 0.45, 0.35))
+		_play("blocked")
+		_vibrate(120)
+		if _last_mover >= 0:
+			# Quien puso la última ficha la cierra.
+			_bubble(_last_mover, tr("¡Cerraooo!"), 1.4)
 	elif res.winner == 0:
-		_show_banner("¡Dominaste!", GOLD)
+		_show_banner(tr("¡Dominaste!"), GOLD)
 		_vibrate(80)
 	else:
-		_show_banner("¡Dominó de %s!" % names[res.winner], GOLD)
+		_show_banner(tr("¡Dominó de %s!") % tr(names[res.winner]), GOLD)
+	if not res.blocked and res.winner >= 0:
+		_say(res.winner, "capicua" if res.capicua else "domino", true)
 	if net == null and not autoplay:
 		Stats.hand_done(res.winner == 0 and not res.blocked, res.capicua, res.blocked)
 		_cpu_react(res)
@@ -673,58 +755,61 @@ func _finish_hand() -> void:
 	# que nunca llegan dos a la meta a la vez.
 	var match_over: bool = scores.max() >= target
 	var won: bool = scores[0] >= target
+	if match_over and team >= 0 and res.winner >= 0 and _zapatero(team):
+		_say(res.winner, "zapatero", true)
+		await _wait(1.6)
 
-	var title := "Tranca empatada"
+	var title := tr("Tranca empatada")
 	var color := CREAM
 	if match_over:
-		title = "¡VICTORIA!" if won else "DERROTA"
+		title = tr("¡VICTORIA!") if won else tr("DERROTA")
 		color = GOLD if won else Color(1.0, 0.45, 0.4)
 	elif team == 0:
-		title = "¡Mano para nosotros!" if format == State.PAIRS else "¡Mano para ti!"
+		title = tr("¡Mano para nosotros!") if format == State.PAIRS else tr("¡Mano para ti!")
 		color = Color(0.55, 0.85, 1.0)
 	elif team > 0:
-		title = "Mano para ellos" if format == State.PAIRS else "Mano para %s" % names[team]
+		title = tr("Mano para ellos") if format == State.PAIRS else tr("Mano para %s") % tr(names[team])
 		color = Color(1.0, 0.55, 0.5)
 	var lines: Array = []
 	if res.blocked:
-		lines.append("Juego trancado: gana quien tenga menos puntos en la mano.")
+		lines.append(tr("Juego trancado: gana quien tenga menos puntos en la mano."))
 	else:
-		lines.append("Te quedaste sin fichas." if res.winner == 0 else "%s se quedó sin fichas." % names[res.winner])
+		lines.append(tr("Te quedaste sin fichas.") if res.winner == 0 else tr("%s se quedó sin fichas.") % tr(names[res.winner]))
 	if team < 0:
-		lines.append("Nadie suma puntos.")
+		lines.append(tr("Nadie suma puntos."))
 	elif res.capicua:
-		lines.append("Puntos de la mano: +%d  (¡capicúa! +%d)" % [res.points, State.CAPICUA_BONUS])
+		lines.append(tr("Puntos de la mano: +%d  (¡capicúa! +%d)") % [res.points, State.CAPICUA_BONUS])
 	else:
-		lines.append("Puntos de la mano: +%d" % res.points)
+		lines.append(tr("Puntos de la mano: +%d") % res.points)
 	if mode == State.FIVES:
 		var mine: int = state.fives[state.team_of(0)]
 		var theirs := 0
 		for q in state.fives.size():
 			if q != state.team_of(0):
 				theirs += state.fives[q]
-		lines.append("Cincos en la mano: tú %d  ·  rivales %d" % [mine, theirs])
+		lines.append(tr("Cincos en la mano: tú %d  ·  rivales %d") % [mine, theirs])
 	lines.append("")
-	lines.append("%s: %d   ·   %s: %d" % [names[0], res.totals[0], names[2], res.totals[2]])
+	lines.append("%s: %d   ·   %s: %d" % [tr(names[0]), res.totals[0], tr(names[2]), res.totals[2]])
 	if format != State.DUEL:
-		lines.append("%s: %d   ·   %s: %d" % [names[1], res.totals[1], names[3], res.totals[3]])
+		lines.append("%s: %d   ·   %s: %d" % [tr(names[1]), res.totals[1], tr(names[3]), res.totals[3]])
 	lines.append("")
 	if format == State.PAIRS:
-		lines.append("Marcador:  Nosotros %d  —  %d Ellos" % [scores[0], scores[1]])
+		lines.append(tr("Marcador:  Nosotros %d  —  %d Ellos") % [scores[0], scores[1]])
 	else:
 		var parts: Array = []
 		for q in 4:
 			if _seated(q):
-				parts.append("%s %d" % [names[q], scores[q]])
-		lines.append("Marcador:  " + "  ·  ".join(parts))
-	var buttons: Array = [["Siguiente mano", "next", UI.PRIMARY]]
+				parts.append("%s %d" % [tr(names[q]), scores[q]])
+		lines.append(tr("Marcador:  ") + "  ·  ".join(parts))
+	var buttons: Array = [[tr("Siguiente mano"), "next", UI.PRIMARY]]
 	var reward := {}
 	if match_over and net == null and (paid or event != ""):
 		# Con apuesta, premio y experiencia; en torneo, ranked o desafío, solo
 		# experiencia (sus premios van aparte, en _event_result).
 		reward = Wallet.finish_match(won, difficulty, target, bet if paid else 0, format)
 		# En lugar de la línea en blanco antes del marcador.
-		lines[lines.size() - 2] = ("+%d monedas  ·  +%d XP" % [reward.coins, reward.xp]) if reward.coins > 0 \
-				else "+%d XP" % reward.xp
+		lines[lines.size() - 2] = (tr("+%d monedas  ·  +%d XP") % [reward.coins, reward.xp]) if reward.coins > 0 \
+				else tr("+%d XP") % reward.xp
 		if reward.level_up:
 			_level_up(reward)
 	if match_over and net == null:
@@ -734,24 +819,24 @@ func _finish_hand() -> void:
 		if ev_line != "":
 			lines.insert(0, ev_line)
 	if match_over:
-		var again_text := "Jugar de nuevo"
+		var again_text := tr("Jugar de nuevo")
 		if paid and net == null:
-			again_text = "Otra (%d)" % bet
-		var again: Array = ["Volver a la sala", "room"] if net != null else [again_text, "again"]
+			again_text = tr("Otra (%d)") % bet
+		var again: Array = [tr("Volver a la sala"), "room"] if net != null else [again_text, "again"]
 		if net != null and net.room_info.get("ranked", false):
 			# Ranked: el resultado lo manda el servidor justo al acabar.
-			again = ["Continuar", "room"]
+			again = [tr("Continuar"), "room"]
 			var rr: Dictionary = net.ranked_last
 			if not rr.is_empty():
-				lines.insert(0, "%+d PR  ·  %s" % [int(rr.delta), str(rr.rank)])
-		buttons = [[again[0], again[1], UI.PRIMARY], ["Menú", "menu", UI.NEUTRAL]]
+				lines.insert(0, tr("%+d PR  ·  %s") % [int(rr.delta), Idioma.words(str(rr.rank))])
+		buttons = [[again[0], again[1], UI.PRIMARY], [tr("Menú"), "menu", UI.NEUTRAL]]
 		if event == "quick":
-			buttons = [["Otra rápida", "again", UI.PRIMARY], ["Menú", "menu", UI.NEUTRAL]]
+			buttons = [[tr("Otra rápida"), "again", UI.PRIMARY], [tr("Menú"), "menu", UI.NEUTRAL]]
 		elif event != "":
-			buttons = [["Continuar", "menu", UI.PRIMARY]]
+			buttons = [[tr("Continuar"), "menu", UI.PRIMARY]]
 		elif int(reward.get("coins", 0)) > 0:
 			# Doblar el premio viendo un anuncio (con premio: lo pide el jugador).
-			buttons.push_front(["x2  %d" % reward.coins, "double", UI.BUY])
+			buttons.push_front([tr("x2  %d") % reward.coins, "double", UI.BUY])
 		_play("win" if won else "lose")
 		if won:
 			confetti.restart()
@@ -765,7 +850,7 @@ func _finish_hand() -> void:
 		return
 	var action := ""
 	while true:
-		await _coach("end", "Fin de la mano. Quien se queda sin fichas domina y su pareja suma los puntos de todas las fichas que quedan. Si nadie puede jugar es tranca: gana quien tenga menos puntos.")
+		await _coach("end", tr("Fin de la mano. Quien se queda sin fichas domina y su pareja suma los puntos de todas las fichas que quedan. Si nadie puede jugar es tranca: gana quien tenga menos puntos."))
 		_show_end(title, color, lines, buttons)
 		action = await _panel_done
 		if action != "double":
@@ -778,7 +863,7 @@ func _finish_hand() -> void:
 		if got[0]:
 			Wallet.add_coins(int(reward.coins))
 			Stats.add("coins_won", int(reward.coins))
-			lines[lines.size() - 2] = "+%d monedas (x2)  ·  +%d XP" % [int(reward.coins) * 2, reward.xp]
+			lines[lines.size() - 2] = tr("+%d monedas (x2)  ·  +%d XP") % [int(reward.coins) * 2, reward.xp]
 			_play("win")
 			buttons.pop_front()
 	_hide_end()
@@ -792,7 +877,7 @@ func _finish_hand() -> void:
 			if net != null:
 				# La siguiente mano empieza cuando todos estén listos.
 				net.send("sv_ready")
-				_show_banner("Esperando a los demás…", CREAM)
+				_show_banner(tr("Esperando a los demás…"), CREAM)
 			else:
 				_play_hand()
 		"again":
@@ -808,7 +893,7 @@ func _finish_hand() -> void:
 ## Subida de nivel al terminar una partida: aviso grande con las monedas de regalo.
 func _level_up(reward: Dictionary) -> void:
 	await _wait(0.6)
-	_show_banner("¡Nivel %d!  +%d monedas  +%d gemas" % [reward.level, reward.bonus, reward.gems], GOLD)
+	_show_banner(tr("¡Nivel %d!  +%d monedas  +%d gemas") % [reward.level, reward.bonus, reward.gems], GOLD)
 	confetti.restart()
 
 
@@ -833,7 +918,7 @@ func _net_seats(ev: Dictionary) -> void:
 		elif human:
 			names[v] = str(seat.name)
 		else:
-			names[v] = "%s (CPU)" % seat.name if away else NAMES[v]
+			names[v] = tr("%s (CPU)") % seat.name if away else NAMES[v]
 		seat_looks[v] = seat.look if (human or away) and v != 0 else {}
 	if not avatars.is_empty():
 		_refresh_avatars()
@@ -864,12 +949,12 @@ func _net_loop() -> void:
 				await _net_resume(ev)
 			"left":
 				var v := _vis(ev.seat)
-				_bubble(v, "%s se fue: sigue la CPU" % ev.name)
-				names[v] = "%s (CPU)" % ev.name
+				_bubble(v, tr("%s se fue: sigue la CPU") % ev.name)
+				names[v] = tr("%s (CPU)") % ev.name
 				_refresh_plates()
 			"back":
 				var v := _vis(ev.seat)
-				_bubble(v, "%s volvió" % ev.name)
+				_bubble(v, tr("%s volvió") % ev.name)
 				names[v] = str(ev.name)
 				_refresh_plates()
 
@@ -918,7 +1003,7 @@ func _net_resume(ev: Dictionary) -> void:
 	var history: Array = ev.history
 	if int(ev.turn) < 0:
 		# Entre partidas: no hay mano en curso que mostrar.
-		_show_banner("Esperando la siguiente mano…", CREAM)
+		_show_banner(tr("Esperando la siguiente mano…"), CREAM)
 		return
 	# Las manos se rehacen como estaban al repartir (las mías: las que me quedan
 	# más las que ya jugué) y luego se repiten las jugadas una a una.
@@ -960,12 +1045,12 @@ func _net_resume(ev: Dictionary) -> void:
 		_layout_hand(v, 0.45)
 		hands_gfx[v].set_count(hand_tiles[v].size())
 	_refresh_plates()
-	_show_banner("Volviste a la partida", GOLD)
+	_show_banner(tr("Volviste a la partida"), GOLD)
 	if autoplay:
 		print("[%s] reanudado: %d fichas en la mesa, me quedan %d" % [names[0], board_tiles.size(), hand_tiles[0].size()])
 	await _wait(0.8)
 	if ev.over:
-		_show_banner("Esperando la siguiente mano…", CREAM)
+		_show_banner(tr("Esperando la siguiente mano…"), CREAM)
 	else:
 		_set_active(_vis(ev.turn))
 
@@ -1044,7 +1129,7 @@ func _clock_tick(dt: float) -> void:
 	if _clock_left <= 0.0:
 		_clock.visible = false
 		if _clock_seat == 0 and _awaiting and not _choices.is_empty():
-			_bubble(0, "Se acabó tu tiempo", 1.2)
+			_bubble(0, tr("Se acabó tu tiempo"), 1.2)
 			var mv: int = AI.choose(state, 0, AI.EASY, rng.randi())
 			if not _choices.has(mv):
 				mv = _choices[0]
@@ -1264,8 +1349,13 @@ func _calc_place(arm: Dictionary, dbl: bool) -> Dictionary:
 	# Los tramos verticales miden dos fichas para que las filas no se toquen.
 	var turn_now: bool = arm.vn >= 2
 	if not vertical:
-		var length := S if dbl else 2.0 * S
-		turn_now = absf(p.x + d.x * length) > row_limit
+		turn_now = absf(p.x + d.x * 2.0 * S) > row_limit
+	# Un doble va siempre atravesado a la dirección por la que llegan las fichas,
+	# también en el giro y en el tramo corto entre filas: nunca gira él. Solo
+	# ocupa S, así que puede pasarse un poco del borde (_refit_board lo encaja);
+	# la ficha siguiente gira saliendo por su punta (rama "cross" de abajo).
+	if dbl:
+		turn_now = false
 	if turn_now:
 		var n: Vector2 = arm.next_h if vertical else Vector2(0, arm.vs)
 		var next_h: Vector2 = arm.next_h if vertical else -d
@@ -1281,9 +1371,7 @@ func _calc_place(arm: Dictionary, dbl: bool) -> Dictionary:
 		return {"center": base + n * (S * 0.5), "rot": n.angle() - PI * 0.5, "p": base + n * (S * 1.5),
 				"d": n, "next_h": next_h, "vn": vn0, "cross": false}
 	var vn: int = arm.vn + 1 if vertical else 0
-	# En el tramo corto que une dos filas el doble va a lo largo, como las demás:
-	# atravesado sobresaldría por los lados y no quedaría alineado con la ficha que sigue.
-	if dbl and not vertical:
+	if dbl:
 		return {"center": p + d * (S * 0.5), "rot": d.angle(), "p": p + d * S, "d": d, "next_h": arm.next_h, "vn": vn,
 				"cross": true}
 	return {"center": p + d * S, "rot": d.angle() - PI * 0.5, "p": p + d * (2.0 * S), "d": d, "next_h": arm.next_h, "vn": vn,
@@ -1359,6 +1447,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if button != null and button.pressed:
 		_press_tile = _tile_at(pos)
 		_press_pos = pos
+		if _press_tile != null and _playable(_press_tile.code):
+			# Toque leve al coger una ficha que se puede jugar.
+			_play("lift", rng.randf_range(0.95, 1.08))
 		if _press_tile == null:
 			# Toque fuera de mis fichas: elegir un extremo marcado o cancelar.
 			_click(pos)
@@ -1461,7 +1552,7 @@ func _click(pos: Vector2) -> void:
 		_show_ghosts(t.code)
 		_layout_hand(0, 0.15)
 		_play("click")
-		_bubble(0, "Elige un extremo")
+		_bubble(0, tr("Elige un extremo"))
 
 
 ## Con muchas fichas (1 contra 1) se solapan: gana la de centro más cercano al dedo.
@@ -1501,12 +1592,12 @@ func _build_hud() -> void:
 
 	for team in 2:
 		var board: ChalkBoard = ChalkBoard.new()
-		board.title = "NOSOTROS" if team == 0 else "ELLOS"
+		board.title = tr("NOSOTROS") if team == 0 else tr("ELLOS")
 		if format == State.DUEL:
-			board.title = "TÚ" if team == 0 else "RIVAL"
+			board.title = tr("TÚ") if team == 0 else tr("RIVAL")
 		elif format == State.SOLO:
 			# Sin parejas: el mío y el del rival que va primero.
-			board.title = "TÚ" if team == 0 else "LÍDER"
+			board.title = tr("TÚ") if team == 0 else tr("LÍDER")
 		board.tint = TEAM_COLORS[team].lightened(0.5)
 		board.position = slate_pos[team]
 		board.scale = Vector2(SLATE_SCALE, SLATE_SCALE)
@@ -1545,12 +1636,12 @@ func _build_hud() -> void:
 		plate_labels.append(_label(plate, names[p], 22, CREAM, text_rect))
 	_refresh_avatars()
 
-	var menu_btn := _button(hud, "Menú", UI.NEUTRAL, Rect2(40.0 - Table.side, 164.0 - pad, 120, UI.TOUCH), 28)
+	var menu_btn := _button(hud, tr("Menú"), UI.NEUTRAL, Rect2(40.0 - Table.side, 164.0 - pad, 120, UI.TOUCH), 28)
 	menu_btn.pressed.connect(_show_options)
 	if net == null and not autoplay and event != "daily":
 		# Pista: la jugada que haría la CPU difícil. En ranked y en el desafío no,
 		# para que no se gane pagando.
-		_hint_btn = _button(hud, "Pista", UI.BUY, Rect2(548.0 + Table.side, 846.0 + pad, 164, 70), 26)
+		_hint_btn = _button(hud, tr("Pista"), UI.BUY, Rect2(548.0 + Table.side, 846.0 + pad, 164, 70), 26)
 		_hint_btn.set_icon("bulb", 30)
 		_hint_btn.pressed.connect(_hint)
 		_hint_btn.visible = false
@@ -1558,7 +1649,7 @@ func _build_hud() -> void:
 	if net != null:
 		# Encima de la placa del rival de la derecha, donde no tapa la mesa.
 		var mid := play_rect.get_center().y
-		_chat_btn = _button(hud, "Chat", UI.ACCENT, Rect2(604.0 + Table.side, mid - 344.0, 108, 76), 28)
+		_chat_btn = _button(hud, tr("Chat"), UI.ACCENT, Rect2(604.0 + Table.side, mid - 344.0, 108, 76), 28)
 		_chat_btn.pressed.connect(_open_chat)
 		# Debajo, la señal de la conexión.
 		var meter: SignalMeter = SignalMeter.new()
@@ -1625,7 +1716,7 @@ func _build_hud() -> void:
 
 func _open_chat() -> void:
 	_unread = 0
-	_chat_btn.text = "Chat"
+	_chat_btn.text = tr("Chat")
 	_chat.open()
 
 
@@ -1641,7 +1732,7 @@ func _on_chat(msg: Dictionary) -> void:
 		_bubble(v, str(msg.text), 2.6)
 	if not _chat.visible and v != 0:
 		_unread += 1
-		_chat_btn.text = "Chat %d" % mini(_unread, 9)
+		_chat_btn.text = tr("Chat %d") % mini(_unread, 9)
 		_play("click", 1.5)
 
 
@@ -1707,16 +1798,16 @@ func _button(parent: Node, text: String, color: Color, rect: Rect2, font_size: i
 
 
 func _refresh_score(animate: bool) -> void:
-	var head := "Mano %d  ·  a %d puntos" % [hand_no, target]
+	var head := tr("Mano %d  ·  a %d puntos") % [hand_no, target]
 	if format != State.PAIRS:
-		head = "Mano %d  ·  a %d  ·  %s" % [hand_no, target, FORMAT_SHORT[format]]
-	info_lbl.text = "%s\n%s  ·  CPU %s" % [head, State.MODE_NAMES[mode], DIFF_NAMES[difficulty]]
+		head = tr("Mano %d  ·  a %d  ·  %s") % [hand_no, target, tr(FORMAT_SHORT[format])]
+	info_lbl.text = tr("%s\n%s  ·  CPU %s") % [head, tr(State.MODE_NAMES[mode]), tr(DIFF_NAMES[difficulty])]
 	match event:
 		"tournament":
-			info_lbl.text = "%s  ·  a %d\n%s" % [Tournament.cup().name, target,
-					Tournament.ROUND_NAMES[clampi(Tournament.round_no(), 0, 2)]]
+			info_lbl.text = tr("%s  ·  a %d\n%s") % [tr(Tournament.cup().name), target,
+					tr(Tournament.ROUND_NAMES[clampi(Tournament.round_no(), 0, 2)])]
 		"daily":
-			info_lbl.text = "Desafío del día\nMano %d  ·  a %d" % [hand_no, target]
+			info_lbl.text = tr("Desafío del día\nMano %d  ·  a %d") % [hand_no, target]
 	for team in 2:
 		var board: ChalkBoard = boards[team]
 		var value: int = scores[team]
@@ -1736,8 +1827,8 @@ func _refresh_plates() -> void:
 		var count: int = hand_tiles[p].size()
 		var fmt := "%s  ·  %d"
 		if p != 2:
-			fmt = "%s\n%d ficha" if count == 1 else "%s\n%d fichas"
-		plate_labels[p].text = fmt % [names[p], count]
+			fmt = tr("%s\n%d ficha") if count == 1 else tr("%s\n%d fichas")
+		plate_labels[p].text = fmt % [tr(names[p]), count]
 
 
 ## Foto o icono de cada jugador: el mío de los ajustes, el de otra persona
@@ -1864,7 +1955,7 @@ func _build_options() -> void:
 	opt_panel.pivot_offset = opt_panel.size * 0.5
 	opt_panel.visible = false
 	UISkin.dress(opt_panel)
-	UISkin.title(_label(opt_panel, "Ajustes", 40, GOLD, Rect2(0, 20, 600, 56)))
+	UISkin.title(_label(opt_panel, tr("Ajustes"), 40, GOLD, Rect2(0, 20, 600, 56)))
 	var y := 96.0
 	for key: String in SOUND_OPTIONS.keys():
 		var b := _button(opt_panel, "", Color.GRAY, Rect2(50, y, 500, UI.TOUCH_SMALL), 30)
@@ -1873,9 +1964,9 @@ func _build_options() -> void:
 		y += 96.0
 	_hands_btn = _button(opt_panel, "", Color.GRAY, Rect2(50, y, 500, UI.TOUCH_SMALL), 30)
 	_hands_btn.pressed.connect(_toggle_hands)
-	var resume := _button(opt_panel, "Seguir jugando", UI.PRIMARY, Rect2(50, 588, 500, UI.TOUCH), UI.BUTTON)
+	var resume := _button(opt_panel, tr("Seguir jugando"), UI.PRIMARY, Rect2(50, 588, 500, UI.TOUCH), UI.BUTTON)
 	resume.pressed.connect(_hide_options)
-	var leave := _button(opt_panel, "Salir al menú", UI.DANGER, Rect2(125, 696, 350, UI.TOUCH_SMALL), 30)
+	var leave := _button(opt_panel, tr("Salir al menú"), UI.DANGER, Rect2(125, 696, 350, UI.TOUCH_SMALL), 30)
 	leave.pressed.connect(leave_match)
 	_refresh_options()
 
@@ -1894,11 +1985,11 @@ func leave_match() -> void:
 func _refresh_options() -> void:
 	for key: String in _sound_btns.keys():
 		_paint_switch(_sound_btns[key], SOUND_OPTIONS[key], Settings.audio[key] != 0)
-	_paint_switch(_hands_btn, "Manos visibles", Settings.data.show_hands != 0)
+	_paint_switch(_hands_btn, tr("Manos visibles"), Settings.data.show_hands != 0)
 
 
 func _paint_switch(b: FancyButton, label: String, on: bool) -> void:
-	b.text = "%s:  %s" % [label, "Sí" if on else "No"]
+	b.text = "%s:  %s" % [tr(label), tr("Sí") if on else tr("No")]
 	b.set_color(Color(0.2, 0.5, 0.6) if on else Color(0.4, 0.32, 0.26))
 
 
@@ -1962,27 +2053,27 @@ func _event_result(won: bool) -> String:
 		"tournament":
 			var r := Tournament.report(won)
 			if r.champion:
-				_show_banner("¡Campeón!  +%d monedas  +%d gemas" % [r.prize, r.gems], GOLD)
-				return "¡Campeón de la %s!  +%d monedas  +%d gemas" % [Tournament.cup().name, r.prize, r.gems]
+				_show_banner(tr("¡Campeón!  +%d monedas  +%d gemas") % [r.prize, r.gems], GOLD)
+				return tr("¡Campeón de la %s!  +%d monedas  +%d gemas") % [tr(Tournament.cup().name), r.prize, r.gems]
 			if r.out:
-				return "Eliminado en %s.%s" % [Tournament.ROUND_NAMES[r.round].to_lower(),
-						"  +%d monedas" % r.prize if r.prize > 0 else ""]
-			return "¡Pasas a %s!" % Tournament.ROUND_NAMES[r.round + 1].to_lower()
+				return tr("Eliminado en %s.%s") % [tr(Tournament.ROUND_NAMES[r.round]).to_lower(),
+						tr("  +%d monedas") % r.prize if r.prize > 0 else ""]
+			return tr("¡Pasas a %s!") % tr(Tournament.ROUND_NAMES[r.round + 1]).to_lower()
 		"daily":
 			if won:
 				var coins := Daily.complete()
 				if coins > 0:
-					return "¡Desafío superado!  +%d monedas  +%d gemas" % [coins, Daily.GEMS]
-				return "¡Desafío superado!"
-			return "Desafío no superado: otro intento viendo un anuncio."
+					return tr("¡Desafío superado!  +%d monedas  +%d gemas") % [coins, Daily.GEMS]
+				return tr("¡Desafío superado!")
+			return tr("Desafío no superado: otro intento viendo un anuncio.")
 		"tutorial":
 			var first: bool = Settings.rules.tutorial != 1
 			Settings.rules.tutorial = 1
 			Settings.save()
 			if first:
 				Wallet.add_coins(TUTORIAL_REWARD)
-				return "¡Partida guiada completada!  +%d monedas" % TUTORIAL_REWARD
-			return "¡Partida guiada completada!"
+				return tr("¡Partida guiada completada!  +%d monedas") % TUTORIAL_REWARD
+			return tr("¡Partida guiada completada!")
 	return ""
 
 
@@ -1992,7 +2083,7 @@ func _show_hint_button(on: bool) -> void:
 	if _hint_btn == null:
 		return
 	_hint_btn.visible = on
-	_hint_btn.text = "Pista" if Wallet.coins() < Wallet.HINT_COST else "Pista %d" % Wallet.HINT_COST
+	_hint_btn.text = tr("Pista") if Wallet.coins() < Wallet.HINT_COST else tr("Pista %d") % Wallet.HINT_COST
 	if on:
 		_hint_btn.set_icon("video" if Wallet.coins() < Wallet.HINT_COST else "bulb", 30)
 
@@ -2033,7 +2124,7 @@ func _give_hint() -> void:
 	for t: Tile in hand_tiles[0]:
 		t.tween_marks(1.0 if t.code == code else 0.0, 0.0 if t.code == code else 1.0)
 	_show_ghosts(code, [box[0] & 1])
-	_bubble(0, "Juega el %d/%d" % [State.hi(code), State.lo(code)], 1.6)
+	_bubble(0, tr("Juega el %d/%d") % [State.hi(code), State.lo(code)], 1.6)
 	_play("point")
 
 
@@ -2142,11 +2233,11 @@ func _coach(key: String, text: String) -> void:
 		UISkin.dress(_coach_panel)
 		_coach_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 		_coach_panel.pivot_offset = _coach_panel.size * 0.5
-		var head := _label(_coach_panel, "Partida guiada", 34, GOLD, Rect2(0, 16, 620, 50))
+		var head := _label(_coach_panel, tr("Partida guiada"), 34, GOLD, Rect2(0, 16, 620, 50))
 		UISkin.title(head)
 		_coach_text = _label(_coach_panel, "", UI.BODY - 2, CREAM, Rect2(36, 74, 548, 150))
 		_coach_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		_coach_ok = _button(_coach_panel, "Entendido", UI.PRIMARY, Rect2(180, 232, 260, 76), UI.BUTTON - 2)
+		_coach_ok = _button(_coach_panel, tr("Entendido"), UI.PRIMARY, Rect2(180, 232, 260, 76), UI.BUTTON - 2)
 	_coach_text.text = text
 	_coach_text.size = Vector2(548, 150)
 	_coach_panel.visible = true

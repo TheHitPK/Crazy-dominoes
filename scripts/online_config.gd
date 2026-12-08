@@ -9,3 +9,7 @@ extends RefCounted
 const SERVER_URL := "crazy-dominoes.onrender.com"
 ## Versión web del juego, para el enlace de "Invitar por WhatsApp".
 const WEB_URL := "https://crazy-dominoes-web.onrender.com"
+## Enlace de invitación a una sala (%s = código). Con la app instalada, Android
+## lo abre en la app (android/build: intent-filter de la actividad, y
+## web/.well-known/assetlinks.json); si no, web/invitar.html lleva al juego web.
+const INVITE_URL := WEB_URL + "/invitar.html?sala=%s"

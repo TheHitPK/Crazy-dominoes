@@ -181,9 +181,12 @@ def splash():
     bg = radial_bg(w, h, (110, 66, 33), (24, 13, 6), center=(0.5, 0.4))
     em = emblem(620)
     bg.alpha_composite(em, ((w - 620) // 2, 430))
+    # Letra más pequeña que el ancho: en los teléfonos alargados (20:9) la
+    # imagen se amplía para cubrir la pantalla y se recortan los lados, y con
+    # 150 el título llegaba a tocar los bordes.
     for i, word in enumerate(("CRAZY", "DOMINOES")):
-        t = gold_text(word, 150)
-        bg.alpha_composite(t, ((w - t.width) // 2, 1060 + i * 170))
+        t = gold_text(word, 112)
+        bg.alpha_composite(t, ((w - t.width) // 2, 1080 + i * 132))
     # Firma del estudio abajo (la dibuja generar_estudio.py).
     from generar_estudio import firma
     f = firma(40)

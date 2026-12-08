@@ -6,7 +6,10 @@ const Settings = preload("res://scripts/settings.gd")
 
 const W := 40.0
 const H := 80.0
-enum { IVORY, WOOD, CERAMIC, EBONY, COLORS, STONE, MARBLE, CARIBE, RUBY, GOLD, NEON, CATATUMBO }
+enum { IVORY, WOOD, CERAMIC, EBONY, COLORS, STONE, MARBLE, CARIBE, RUBY, GOLD, NEON, CATATUMBO,
+		PEARL, JADE, ICE, CARBON, TRICOLOR, DIAMOND }
+## Bandas de la bandera (amarillo, azul, rojo) para el estilo Tricolor.
+const FLAG := [Color(1.0, 0.8, 0.0), Color(0.0, 0.2, 0.6), Color(0.81, 0.07, 0.15)]
 ## Paleta de cada material: cuerpo, borde, puntos, divisor, dorso y dibujo del
 ## dorso. "dark": cuerpo oscuro (el velo de ficha no jugable va en gris).
 const STYLES := [
@@ -40,6 +43,24 @@ const STYLES := [
 	# Catatumbo: noche violeta con estrellas, puntos de rayo y un rayo en el dorso.
 	{"body": Color(0.24, 0.13, 0.4), "edge": Color(0.12, 0.06, 0.22), "pip": Color(1.0, 0.86, 0.35),
 		"line": Color(0.75, 0.6, 1.0), "back": Color(0.06, 0.05, 0.16), "motif": Color(1.0, 0.86, 0.35), "dark": true},
+	# Perla: blanco nacarado con reflejos rosa y azul.
+	{"body": Color(0.97, 0.95, 0.97), "edge": Color(0.72, 0.66, 0.74), "pip": Color(0.32, 0.18, 0.4),
+		"line": Color(0.74, 0.68, 0.8), "back": Color(0.86, 0.74, 0.84), "motif": Color(1, 1, 1)},
+	# Jade: piedra verde con nubes más claras y puntos crema.
+	{"body": Color(0.27, 0.6, 0.43), "edge": Color(0.12, 0.34, 0.22), "pip": Color(0.97, 0.94, 0.8),
+		"line": Color(0.78, 0.9, 0.72), "back": Color(0.1, 0.3, 0.2), "motif": Color(0.88, 0.76, 0.4), "dark": true},
+	# Hielo: azul muy claro con escarcha.
+	{"body": Color(0.84, 0.94, 0.99), "edge": Color(0.5, 0.72, 0.86), "pip": Color(0.08, 0.33, 0.6),
+		"line": Color(0.55, 0.76, 0.92), "back": Color(0.36, 0.62, 0.84), "motif": Color(0.95, 0.99, 1.0)},
+	# Carbono: tejido de fibra negra con puntos rojos.
+	{"body": Color(0.16, 0.16, 0.17), "edge": Color(0.05, 0.05, 0.05), "pip": Color(0.97, 0.22, 0.2),
+		"line": Color(0.6, 0.6, 0.62), "back": Color(0.1, 0.1, 0.11), "motif": Color(0.97, 0.22, 0.2), "dark": true},
+	# Tricolor: marfil con la franja amarilla, azul y roja, y el dorso de la bandera.
+	{"body": Color(0.98, 0.96, 0.9), "edge": Color(0.6, 0.55, 0.45), "pip": Color(0.0, 0.18, 0.5),
+		"line": Color(0.81, 0.07, 0.15), "back": Color(0.0, 0.2, 0.6), "motif": Color(1, 1, 1)},
+	# Diamante: tallado en facetas, con puntos azules que brillan.
+	{"body": Color(0.86, 0.94, 1.0), "edge": Color(0.45, 0.62, 0.8), "pip": Color(0.1, 0.42, 0.95),
+		"line": Color(0.55, 0.72, 0.95), "back": Color(0.05, 0.1, 0.24), "motif": Color(0.6, 0.88, 1.0)},
 ]
 ## Color de los puntos según el número, para el estilo "Puntos de colores".
 const PIP_COLORS := [Color.BLACK, Color(0.1, 0.4, 0.85), Color(0.12, 0.6, 0.25), Color(0.85, 0.15, 0.15),
@@ -305,6 +326,27 @@ func _draw_face(face_up: bool) -> void:
 			draw_colored_polygon(bolt, Color(motif, 0.3))
 			draw_colored_polygon(bolt, motif)
 			return
+		if _style == TRICOLOR:
+			# La bandera: tres franjas y el arco de ocho estrellas en la azul.
+			var band := (H - 8.0) / 3.0
+			for k in 3:
+				draw_rect(Rect2(-W * 0.5 + 3.0, -H * 0.5 + 4.0 + band * k, W - 6.0, band), FLAG[k])
+			for k in 8:
+				var a := PI + PI * (k + 0.5) / 8.0
+				draw_circle(Vector2(cos(a) * 13.0, 9.0 + sin(a) * 11.0), 1.5, Color.WHITE, true, -1.0, true)
+			return
+		if _style == DIAMOND:
+			# Una gema tallada.
+			var gem := PackedVector2Array([Vector2(-13, -6), Vector2(-7, -14), Vector2(7, -14), Vector2(13, -6), Vector2(0, 14)])
+			draw_colored_polygon(gem, Color(motif, 0.85))
+			draw_colored_polygon(PackedVector2Array([Vector2(-7, -14), Vector2(7, -14), Vector2(0, -6)]), Color(1, 1, 1, 0.6))
+			draw_polyline(PackedVector2Array([Vector2(-13, -6), Vector2(13, -6)]), Color(1, 1, 1, 0.7), 1.0, true)
+			var outline := gem.duplicate()
+			outline.append(gem[0])
+			draw_polyline(outline, Color(1, 1, 1, 0.8), 1.0, true)
+			for p: Vector2 in [Vector2(-12, -24), Vector2(11, 20), Vector2(-10, 26)]:
+				draw_circle(p, 1.2, Color(1, 1, 1, 0.7), true, -1.0, true)
+			return
 		if _style == NEON:
 			draw_polyline(PackedVector2Array([Vector2(0, -24), Vector2(11, 0), Vector2(0, 24),
 					Vector2(-11, 0), Vector2(0, -24)]), Color(motif, 0.3), 5.0, true)
@@ -388,6 +430,54 @@ func _draw_material(st: Dictionary) -> void:
 			for i in 9:
 				var p := Vector2(rng.randf_range(-16, 16), rng.randf_range(-36, 36))
 				draw_circle(p, rng.randf_range(0.4, 0.9), Color(1, 1, 1, rng.randf_range(0.4, 0.8)))
+		PEARL:
+			# Nácar: franjas diagonales rosa y azul muy suaves.
+			for k in 4:
+				var y := -40.0 + k * 22.0 + rng.randf_range(-4, 4)
+				var col := Color(1.0, 0.75, 0.85, 0.16) if k % 2 == 0 else Color(0.7, 0.85, 1.0, 0.16)
+				# Sin salirse de la ficha por arriba ni por abajo.
+				var band := PackedVector2Array()
+				for v: Vector2 in [Vector2(-18, y), Vector2(-18, y + 9), Vector2(18, y + 21), Vector2(18, y + 12)]:
+					band.append(Vector2(v.x, clampf(v.y, -37.0, 37.0)))
+				draw_colored_polygon(band, col)
+		JADE:
+			# Nubes más claras dentro de la piedra.
+			for i in 6:
+				draw_circle(Vector2(rng.randf_range(-14, 14), rng.randf_range(-33, 33)), rng.randf_range(4, 9),
+						Color(0.7, 0.95, 0.75, rng.randf_range(0.06, 0.14)), true, -1.0, true)
+		ICE:
+			# Escarcha: grietas blancas finas y un brillo arriba.
+			for i in 4:
+				var a := Vector2(rng.randf_range(-16, 16), rng.randf_range(-36, 36))
+				var b := a + Vector2(rng.randf_range(-9, 9), rng.randf_range(-9, 9))
+				draw_line(a, b, Color(1, 1, 1, 0.55), 0.8, true)
+				draw_line(b, b + Vector2(rng.randf_range(-5, 5), rng.randf_range(-5, 5)), Color(1, 1, 1, 0.4), 0.6, true)
+			draw_colored_polygon(PackedVector2Array([Vector2(-17, -36), Vector2(-4, -36), Vector2(-17, -16)]),
+					Color(1, 1, 1, 0.4))
+		CARBON:
+			# Tejido de fibra: cuadritos que alternan claro y oscuro.
+			var q := 4.0
+			for gy in range(-9, 9):
+				for gx in range(-4, 4):
+					if (gx + gy) % 2 == 0:
+						draw_rect(Rect2(gx * q + 1.0, gy * q + 1.0, q, q * 0.5), Color(1, 1, 1, 0.07))
+					else:
+						draw_rect(Rect2(gx * q + 1.0, gy * q + 1.0 + q * 0.5, q * 0.5, q * 0.5), Color(0, 0, 0, 0.18))
+		TRICOLOR:
+			# La franja de la bandera en el pie de la ficha.
+			for k in 3:
+				draw_rect(Rect2(-W * 0.5 + 4.0, H * 0.5 - 9.0 + k * 1.8, W - 8.0, 1.8), FLAG[k])
+		DIAMOND:
+			# Facetas: triángulos claros y oscuros.
+			# Puntos del borde en orden, dando la vuelta a la ficha.
+			var pts := [Vector2(-18, -38), Vector2(0, -38), Vector2(18, -38), Vector2(18, 0),
+					Vector2(18, 38), Vector2(0, 38), Vector2(-18, 38), Vector2(-18, 0)]
+			var mid := Vector2(rng.randf_range(-4, 4), rng.randf_range(-6, 6))
+			for k in pts.size():
+				var a: Vector2 = pts[k]
+				var b: Vector2 = pts[(k + 1) % pts.size()]
+				draw_colored_polygon(PackedVector2Array([mid, a, b]),
+						Color(1, 1, 1, 0.22) if k % 2 == 0 else Color(0.3, 0.5, 0.8, 0.1))
 
 
 func _draw_pips(n: int, cy: float, st: Dictionary) -> void:
@@ -416,7 +506,7 @@ func _draw_pips(n: int, cy: float, st: Dictionary) -> void:
 		if _style == STONE or _style == WOOD:
 			# Puntos tallados: un reborde más claro abajo.
 			draw_circle(c + Vector2(0.6, 0.9), r + 0.2, Color(1, 1, 1, 0.22), true, -1.0, true)
-		elif _style == NEON or _style == CATATUMBO:
+		elif _style == NEON or _style == CATATUMBO or _style == DIAMOND:
 			# Puntos que brillan.
 			draw_circle(c, r + 2.6, Color(col, 0.25), true, -1.0, true)
 		draw_circle(c, r, col, true, -1.0, true)

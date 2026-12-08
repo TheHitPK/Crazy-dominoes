@@ -1,8 +1,8 @@
 # Crazy Dominoes
 
 Dominó en parejas (doble seis, 2 contra 2) hecho en **Godot 4.7.2** con GDScript.
-Se juega contra la CPU, con amigos en la misma wifi o en línea a través de un
-servidor de salas. Sale para Android (APK), para navegador (web) y, preparado
+Se juega contra la CPU o en línea a través de un servidor de salas. Está en
+español, inglés, portugués y francés. Sale para Android (APK), para navegador (web) y, preparado
 pero sin publicar, para iOS.
 
 ## Qué tiene
@@ -35,8 +35,6 @@ pero sin publicar, para iOS.
   premio, monedas gratis, paquetes de monedas, sin anuncios y VIP.
 - **Contra la CPU**, en tres niveles. El difícil deduce qué números le faltan a
   cada rival por sus pases y simula la mano cientos de veces (Monte Carlo).
-- **Con amigos en la misma wifi**: un teléfono crea la sala, hace de servidor y
-  la anuncia por la red local.
 - **En línea**: servidor dedicado en Render con salas de código de 4 letras y
   salas públicas. Si alguien se sale, una CPU juega por esa persona hasta que
   vuelve a su asiento.
@@ -44,8 +42,11 @@ pero sin publicar, para iOS.
   groserías, límite de mensajes por jugador y opción de silenciar.
 - **Personalización**: avatar (icono o foto), manos, fichas, mesa y bebida.
   Los demás jugadores te ven con tu aspecto.
-- **Sonido**: efectos sintetizados por código, audios grabados al pasar y
-  música de fondo.
+- **Sonido**: efectos sintetizados por código, música de fondo y frases
+  venezolanas con voz grabada (al pasar, al trancar...).
+- **Idiomas**: español, inglés, portugués y francés. Sale el del teléfono
+  (si no lo tiene, inglés) y se cambia en Ajustes. Los textos están en
+  [scripts/textos.gd](scripts/textos.gd).
 
 ## Cómo está construido
 
@@ -82,6 +83,9 @@ scripts/
   net.gd               Red: cliente, servidor de salas, wifi (UDP) y chat
   online_config.gd     Dirección fija del servidor de Render
   settings.gd          Ajustes y perfil guardados en user://settings.cfg
+  idioma.gd, textos.gd Idioma elegido y tabla de traducciones (la clave es el texto en español)
+  dichos.gd, sfx.gd    Frases venezolanas de la partida y sonidos
+  intro.gd             Entrada animada con la marca del estudio
   chat.gd              Panel de chat y filtro de groserías
   avatar.gd            Círculo de avatar: foto o icono dibujado
   customize.gd         Panel de personalización con vista previa
@@ -92,7 +96,9 @@ assets/brand/          Marca: icono de la app, iconos adaptables de Android y pa
 tools/generar_marca.py Genera assets/brand/ con Pillow
 tools/generar_ui.py    Genera las texturas del menú con Pillow; la moneda se recorta de una imagen de referencia
 tools/generar_kit.py   Genera el kit común (assets/ui/kit_*): marco, botón, campo, círculos e iconos
-audio/pass/            Audios que suenan al pasar (uno al azar)
+audio/pass/            Audios que suenan al pasar si la frase elegida no tiene voz grabada
+audio/dichos/          Voces grabadas de cada frase (audio/dichos/<id>/, ver dichos.gd)
+audio/tranca/          El "¡cerraooo!" de la tranca
 audio/drinks/          Audios que suenan al beber (uno al azar; en .ogg Vorbis, Godot no lee Opus)
 audio/music/           Música de fondo de la partida
 emoji/                 Emojis del chat (Twemoji)
@@ -123,7 +129,7 @@ Siempre hay un servidor con autoridad: reparte, valida cada jugada, mueve las
 CPU y manda a cada jugador solo sus fichas. Los clientes solo muestran lo que
 pasa y piden jugadas.
 
-- **Wifi**: el teléfono anfitrión abre un `WebSocketMultiplayerPeer` en el
+- **Wifi** (solo en pruebas por argumentos, ya no sale en pantalla): el teléfono anfitrión abre un `WebSocketMultiplayerPeer` en el
   puerto 8910 y se anuncia por UDP en el 8911.
 - **En línea**: el mismo proyecto arrancado sin ventana con `--server`, en
   Docker sobre Render. La conexión es `wss://` y el puerto sale de la variable
@@ -143,6 +149,7 @@ de comandos, que van después de `--` (la lista completa está en
 godot --path . -- --play --diff=2          # partida directa en difícil
 godot --path . -- --auto --speed=4         # la CPU juega sola, x4
 godot --path . -- --shot=captura.png       # captura y cierra
+godot --path . -- --lang=en                # prueba otro idioma (es, en, pt, fr; no se guarda)
 godot --headless --path . -- --server --port=8910     # servidor de salas local
 godot --headless --path . -- --net-create=localhost:8910 --net-humans=1   # cliente de prueba
 ```

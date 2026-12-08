@@ -96,7 +96,7 @@ func _draw() -> void:
 	for sm in [[Vector2(20, 30), Vector2(120, 22)], [Vector2(60, 70), Vector2(180, 62)], [Vector2(30, 52), Vector2(150, 48)]]:
 		draw_line(sm[0], sm[1], Color(1, 1, 1, 0.035), 14.0, true)
 
-	draw_string(_font, Vector2(14, 26), title, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(tint, 0.95))
+	draw_string(_font, Vector2(14, 26), atr(title), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(tint, 0.95))
 	draw_line(Vector2(14, 31), Vector2(SIZE.x - 14.0, 31), Color(CHALK, 0.3), 1.0, true)
 
 	var chalk_at := REST

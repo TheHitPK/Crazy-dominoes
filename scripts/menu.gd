@@ -32,6 +32,7 @@ const Daily = preload("res://scripts/daily_challenge.gd")
 const GemIcon = preload("res://scripts/gem_icon.gd")
 const SettingsPanel = preload("res://scripts/settings_panel.gd")
 const ProfilePanel = preload("res://scripts/profile_panel.gd")
+const Idioma = preload("res://scripts/idioma.gd")
 
 ## Círculos a los lados del título, lo secundario: [icono, texto, color, panel
 ## que abre ("ad" = ver un anuncio por monedas), posición].
@@ -84,7 +85,7 @@ Cada [b]24 horas[/b] hay un regalo que crece si lo recoges seguido, y si te qued
 • [b]Torneo[/b]: 8 jugadores, eliminación directa (cuartos, semifinal y final) a 1 contra 1. Pagas la entrada y cobras según hasta dónde llegues.
 • [b]Ranked[/b]: subes de liga (Bronce a Maestro) ganando puntos de clasificación. Cada mes empieza una temporada con premio.
 • [b]Desafío del día[/b]: el mismo reparto para todos ese día. Gánalo para cobrar y mantener la racha.
-• [b]Aprende[/b] (la bombilla de cada modo): una partida guiada que te explica cada jugada.
+• La [b]bombilla[/b] de cada modo explica cómo se cuentan sus puntos. Desde ahí también puedes jugar una partida guiada que te explica cada jugada.
 Abandonar una partida de torneo o ranked cuenta como derrota.
 
 [font_size=30][color=#ffd64d][b]Reparto[/b][/color][/font_size]
@@ -176,7 +177,7 @@ func _ready() -> void:
 	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(shade)
 
-	var title := _label("CRAZY\nDOMINOES", 80, GOLD, Rect2(0, 86, 720, 190))
+	var title := _label(tr("CRAZY\nDOMINOES"), 80, GOLD, Rect2(0, 86, 720, 190))
 	title.add_theme_constant_override("line_spacing", -18)
 	title.add_theme_font_override("font", UISkin.heavy())
 	title.material = UISkin.title_material(title.size.y)
@@ -195,16 +196,14 @@ func _ready() -> void:
 
 	# Primero se elige el modo (deslizando las tarjetas); luego, dónde jugarlo y,
 	# en la tarjeta que se abre, la meta y la apuesta.
-	_label("Elige el modo de juego", UI.CAPTION, UISkin.CREAM, Rect2(0, 284, 720, 38))
+	_label(tr("Elige el modo de juego"), UI.CAPTION, UISkin.CREAM, Rect2(0, 284, 720, 38))
 	_carousel = Carousel.new()
 	_carousel.position = Vector2(0, 318)
 	_carousel.size = Vector2(720, 680)
 	_carousel.index = clampi(Settings.rules.mode, 0, State.MODE_NAMES.size() - 1)
 	add_child(_carousel)
 	_carousel.changed.connect(_on_mode)
-	_carousel.learn.connect(func() -> void:
-		_click()
-		start_event.emit("tutorial"))
+	_carousel.info.connect(_show_mode_info)
 	_carousel.play.connect(_open_setup)
 	_carousel.enter.connect(func(event: String) -> void:
 		_click()
@@ -223,14 +222,14 @@ func _ready() -> void:
 	_refresh_meta()
 	_meta_btn.visible = Carousel.event_of(_carousel.index) == ""
 
-	var row: Array = [[_button("Reglas", Color(0.6, 0.62, 0.66), Rect2(0, 1070, 170, 80), 28, 0.55), 170.0]]
+	var row: Array = [[_button(tr("Reglas"), Color(0.6, 0.62, 0.66), Rect2(0, 1070, 170, 80), 28, 0.55), 170.0]]
 	row[0][0].set_icon("book", 40)
 	row[0][0].pressed.connect(_toggle_rules.bind(true))
-	row.append([_button("Personalizar", Color(0.62, 0.3, 0.62), Rect2(0, 1070, 236, 80), 28, 0.6), 236.0])
+	row.append([_button(tr("Personalizar"), Color(0.62, 0.3, 0.62), Rect2(0, 1070, 236, 80), 28, 0.6), 236.0])
 	row[1][0].set_icon("brush", 36)
 	row[1][0].pressed.connect(open_customize)
 	# Ajustes: sonido, vibración, manos y (donde se puede) salir del juego.
-	row.append([_button("Ajustes", Color(0.4, 0.38, 0.36), Rect2(0, 1070, 190, 80), 28, 0.65), 190.0])
+	row.append([_button(tr("Ajustes"), Color(0.4, 0.38, 0.36), Rect2(0, 1070, 190, 80), 28, 0.65), 190.0])
 	row[2][0].set_icon("gear", 40)
 	row[2][0].pressed.connect(_open_panel.bind("settings"))
 	# La fila se centra según cuántos botones tenga.
@@ -254,9 +253,13 @@ func _ready() -> void:
 	# Las compras de la tienda cambian el saldo.
 	_customize.closed.connect(_refresh_wallet)
 	_build_panels()
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--info="):
+			_show_mode_info.call_deferred(int(arg.get_slice("=", 1)))
 	if open_panel != "" and _panels.has(open_panel):
 		_panels[open_panel].open.call_deferred()
-	elif Settings.rules.tutorial == 0 and int(Stats.data.matches) == 0 and int(Wallet.data.xp) == 0 and open_panel == "":
+	elif "--welcome" in OS.get_cmdline_user_args() or (Settings.rules.tutorial == 0 and int(Stats.data.matches) == 0 \
+			and int(Wallet.data.xp) == 0 and open_panel == ""):
 		# Primera vez: se ofrece la partida guiada antes que nada.
 		get_tree().create_timer(0.8).timeout.connect(_offer_tutorial)
 	elif Wallet.daily_available():
@@ -320,7 +323,7 @@ func _refresh_side() -> void:
 	var left := Wallet.ad_coins_left()
 	_side.ad.set_badge(str(left) if left > 0 else "")
 	_side.ad.disabled = left <= 0
-	_side.ad.text = "+%d" % Wallet.AD_COINS if left > 0 else "Mañana"
+	_side.ad.text = "+%d" % Wallet.AD_COINS if left > 0 else tr("Mañana")
 	_side.ad.queue_redraw()
 
 
@@ -353,27 +356,28 @@ func _open_panel(key: String) -> void:
 
 
 ## Bienvenida de la primera vez: partida guiada o, si no, no se vuelve a ofrecer
-## (sigue en el botón "Aprende").
+## (sigue en la bombilla de cada modo, ver _show_mode_info).
 func _offer_tutorial() -> void:
 	if not is_inside_tree():
 		return
 	var pop = OverlayPanel.new()
 	pop.sfx = sfx
 	add_child(pop)
-	pop.frame(Rect2(60, 360, 600, 520), "¡Bienvenido!")
+	# El texto ocupa hasta 5 líneas: los botones van debajo de su caja, sin pisarla.
+	pop.frame(Rect2(60, 320, 600, 600), tr("¡Bienvenido!"))
 	var icon := TextureRect.new()
 	icon.texture = UISkin.tex("kit_icon_bulb")
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon.position = Vector2(256, 88)
 	icon.size = Vector2(88, 88)
 	pop.panel.add_child(icon)
-	pop.para("¿Es tu primera vez? Juega una partida guiada contra la CPU fácil: te explicamos cada paso y ganas 200 monedas.",
-			UI.BODY - 2, UI.CREAM, Rect2(36, 186, 528, 130))
-	var go: FancyButton = pop.button("Partida guiada", UI.PRIMARY, Rect2(70, 330, 460, UI.TOUCH))
+	pop.para(tr("¿Es tu primera vez? Juega una partida guiada contra la CPU fácil: te explicamos cada paso y ganas 200 monedas."),
+			UI.BODY - 2, UI.CREAM, Rect2(36, 182, 528, 196))
+	var go: FancyButton = pop.button(tr("Partida guiada"), UI.PRIMARY, Rect2(70, 392, 460, UI.TOUCH))
 	go.pressed.connect(func() -> void:
 		pop.visible = false
 		start_event.emit("tutorial"))
-	var later: FancyButton = pop.button("Ahora no", UI.NEUTRAL, Rect2(170, 430, 260, 70), 28)
+	var later: FancyButton = pop.button(tr("Ahora no"), UI.NEUTRAL, Rect2(170, 498, 260, 70), 28)
 	later.pressed.connect(func() -> void:
 		Settings.rules.tutorial = 2
 		Settings.save()
@@ -383,9 +387,57 @@ func _offer_tutorial() -> void:
 	pop.open()
 
 
+## Qué dice la bombilla de cada modo: cómo se ganan los puntos y un consejo.
+const MODE_INFO := [
+	["La pareja que domina se apunta los puntos de [b]todas[/b] las fichas que quedaron sin jugar en las cuatro manos, también las de su compañero. Si se tranca, gana la pareja del jugador con menos puntos en la mano.",
+		"Consejo: suelta pronto las fichas pesadas (los dobles altos): si te quedas con ellas, suman para los rivales."],
+	["Como el clásico, pero la pareja que gana solo suma las fichas que les quedaron a los [b]rivales[/b]: las de tu compañero no cuentan.",
+		"Consejo: las manos dan menos puntos, así que las partidas son más largas y cada mano se pelea más."],
+	["Como el clásico, y si dominas con una ficha que casa por los [b]dos extremos[/b] de la mesa (capicúa) ganas [b]25 puntos extra[/b].",
+		"Consejo: guarda para el final una ficha que pueda entrar por los dos lados."],
+	["Cada vez que, tras tu jugada, los extremos de la mesa suman [b]5, 10, 15…[/b] te apuntas esa suma al momento. Un doble en un extremo cuenta sus dos mitades. Al dominar sumas las fichas de los rivales redondeadas a 5.",
+		"Solo contra la CPU. Consejo: antes de jugar, mira cuánto suman los extremos."],
+]
+
+
+## Bombilla de una tarjeta de modo: cómo se juega ese modo. Desde aquí sigue
+## a mano la partida guiada (que antes abría la propia bombilla).
+func _show_mode_info(mode: int) -> void:
+	var pop = OverlayPanel.new()
+	pop.sfx = sfx
+	add_child(pop)
+	pop.frame(Rect2(50, 300, 620, 680), State.MODE_NAMES[clampi(mode, 0, MODE_INFO.size() - 1)])
+	var info: Array = MODE_INFO[clampi(mode, 0, MODE_INFO.size() - 1)]
+	var body := RichTextLabel.new()
+	body.bbcode_enabled = true
+	body.fit_content = true
+	body.scroll_active = false
+	body.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	body.add_theme_font_size_override("normal_font_size", UI.BODY - 2)
+	body.add_theme_font_size_override("bold_font_size", UI.BODY - 2)
+	body.add_theme_color_override("default_color", UI.CREAM)
+	body.position = Vector2(40, 96)
+	body.size = Vector2(540, 300)
+	body.text = info[0]
+	pop.panel.add_child(body)
+	var tip := pop.well(Rect2(30, 400, 560, 112))
+	pop.para(info[1], UI.CAPTION, UI.GOLD, Rect2(16, 4, 528, 104), tip)
+	var guided: FancyButton = pop.button(tr("Partida guiada"), UI.SECONDARY, Rect2(40, 552, 260, UI.TOUCH_SMALL), 26)
+	guided.set_icon("bulb", 34)
+	guided.pressed.connect(func() -> void:
+		pop.visible = false
+		start_event.emit("tutorial"))
+	var ok: FancyButton = pop.button(tr("Entendido"), UI.PRIMARY, Rect2(320, 552, 260, UI.TOUCH_SMALL), 28)
+	ok.pressed.connect(func() -> void:
+		pop.close()
+		pop.queue_free())
+	pop.open()
+
+
 ## El modo elegido en el carrusel vale para la CPU y para las salas que yo cree.
 func _on_mode(index: int) -> void:
-	_click()
+	if sfx != null:
+		sfx.play("swipe")
 	# La meta no pinta nada en torneo y ranked.
 	_meta_btn.visible = Carousel.event_of(index) == ""
 	# Torneo y ranked no son una regla de puntos: no se guardan como modo.
@@ -425,7 +477,7 @@ func _build_setup() -> void:
 	_setup_sub = _label("", UI.CAPTION, UI.CREAM_MUTED, Rect2(0, 70, 640, 36), pn)
 
 	# Filas compactas (chips de 72) para que quepa también "Fichas".
-	_label("Meta de puntos", UI.BODY, UI.LABEL, Rect2(36, 106, 568, 40), pn, HORIZONTAL_ALIGNMENT_LEFT)
+	_label(tr("Meta de puntos"), UI.BODY, UI.LABEL, Rect2(36, 106, 568, 40), pn, HORIZONTAL_ALIGNMENT_LEFT)
 	for i in State.TARGETS.size():
 		var b := _chip(pn, "%d" % State.TARGETS[i], Rect2(36 + i * 146, 144, 134, 72))
 		b.pressed.connect(_pick.bind("target", State.TARGETS[i]))
@@ -435,25 +487,25 @@ func _build_setup() -> void:
 	_setup_cpu = Control.new()
 	_setup_cpu.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pn.add_child(_setup_cpu)
-	_label("Jugadores", UI.BODY, UI.LABEL, Rect2(36, 226, 568, 40), _setup_cpu, HORIZONTAL_ALIGNMENT_LEFT)
+	_label(tr("Jugadores"), UI.BODY, UI.LABEL, Rect2(36, 226, 568, 40), _setup_cpu, HORIZONTAL_ALIGNMENT_LEFT)
 	for i in FORMATS.size():
 		var b := _chip(_setup_cpu, FORMATS[i][0], Rect2(36 + i * 194, 264, 180, 72))
 		b.pressed.connect(_pick.bind("format", i))
 		_format_chips.append(b)
 	_format_desc = _label("", UI.CAPTION, UI.CREAM_MUTED, Rect2(10, 338, 620, 34), _setup_cpu)
 	# Doble seis (28 fichas, 7 cada uno) o doble nueve (55, 10 cada uno).
-	_label("Fichas", UI.BODY, UI.LABEL, Rect2(36, 374, 568, 40), _setup_cpu, HORIZONTAL_ALIGNMENT_LEFT)
+	_label(tr("Fichas"), UI.BODY, UI.LABEL, Rect2(36, 374, 568, 40), _setup_cpu, HORIZONTAL_ALIGNMENT_LEFT)
 	for i in SETS.size():
 		var b := _chip(_setup_cpu, SETS[i], Rect2(36 + i * 291, 412, 277, 72))
 		b.pressed.connect(_pick.bind("nine", i))
 		_set_chips.append(b)
-	_label("Dificultad", UI.BODY, UI.LABEL, Rect2(36, 494, 568, 40), _setup_cpu, HORIZONTAL_ALIGNMENT_LEFT)
+	_label(tr("Dificultad"), UI.BODY, UI.LABEL, Rect2(36, 494, 568, 40), _setup_cpu, HORIZONTAL_ALIGNMENT_LEFT)
 	for i in DIFFICULTIES.size():
 		var b := _chip(_setup_cpu, "", Rect2(36 + i * 194, 532, 180, 72))
 		b.pressed.connect(_pick.bind("difficulty", i))
 		_diff_chips.append(b)
 	_diff_desc = _label("", UI.CAPTION, UI.CREAM_MUTED, Rect2(10, 606, 620, 34), _setup_cpu)
-	_label("Apuesta", UI.BODY, UI.LABEL, Rect2(36, 642, 568, 40), _setup_cpu, HORIZONTAL_ALIGNMENT_LEFT)
+	_label(tr("Apuesta"), UI.BODY, UI.LABEL, Rect2(36, 642, 568, 40), _setup_cpu, HORIZONTAL_ALIGNMENT_LEFT)
 	for i in Wallet.BETS.size():
 		var b := _chip(_setup_cpu, "", Rect2(36 + (i % 3) * 194, 680 + (i / 3) * 82, 180, 72))
 		var coin: CoinIcon = CoinIcon.new()
@@ -468,7 +520,7 @@ func _build_setup() -> void:
 	_setup_online = _label("", UI.BODY, UI.CREAM_MUTED, Rect2(40, 280, 560, 360), pn)
 	# El ajuste de línea va antes que el texto: si no, la etiqueta ya creció a lo ancho.
 	_setup_online.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_setup_online.text = "En línea, la meta vale para las salas que tú crees.\n\nPor ahora se juega sin apostar monedas: las apuestas en línea llegarán con las cuentas de jugador."
+	_setup_online.text = tr("En línea, la meta vale para las salas que tú crees.\n\nPor ahora se juega sin apostar monedas: las apuestas en línea llegarán con las cuentas de jugador.")
 
 	_setup_note = _label("", UI.CAPTION, UI.WARN, Rect2(20, 896, 600, 80), pn)
 	_setup_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -479,7 +531,7 @@ func _build_setup() -> void:
 	pn.add_child(_setup_go)
 	_setup_go.pressed.connect(_setup_play)
 	var close: FancyButton = FancyButton.new()
-	close.setup("Volver", UI.NEUTRAL, UI.BUTTON)
+	close.setup(tr("Volver"), UI.NEUTRAL, UI.BUTTON)
 	close.position = Vector2(190, 1120)
 	close.size = Vector2(260, UI.TOUCH)
 	pn.add_child(close)
@@ -513,7 +565,7 @@ func _open_setup(online: bool) -> void:
 
 
 func _refresh_meta() -> void:
-	_meta_btn.text = "Meta:  %d puntos" % Settings.rules.target
+	_meta_btn.text = tr("Meta:  %d puntos") % Settings.rules.target
 
 
 func _next_target() -> void:
@@ -537,7 +589,7 @@ func _pick(key: String, value: int) -> void:
 func _refresh_setup() -> void:
 	var online := _setup_is_online
 	_setup_title.text = State.MODE_NAMES[clampi(Settings.rules.mode, 0, State.MODE_NAMES.size() - 1)]
-	_setup_sub.text = "En línea con amigos" if online else "Contra la CPU  ·  tienes %s monedas" % _thousands(Wallet.coins())
+	_setup_sub.text = tr("En línea con amigos") if online else tr("Contra la CPU  ·  tienes %s monedas") % _thousands(Wallet.coins())
 	_setup_cpu.visible = not online
 	_setup_online.visible = online
 	## Elegido en oro; sin elegir, madera oscura para que el oro destaque (DISEÑO.md).
@@ -557,7 +609,7 @@ func _refresh_setup() -> void:
 		var need: int = Wallet.DIFF_LEVEL[i]
 		var b: FancyButton = _diff_chips[i]
 		b.disabled = level < need
-		b.text = DIFFICULTIES[i][0] if not b.disabled else "%s\nnivel %d" % [DIFFICULTIES[i][0], need]
+		b.text = DIFFICULTIES[i][0] if not b.disabled else tr("%s\nnivel %d") % [tr(DIFFICULTIES[i][0]), need]
 		b.add_theme_font_size_override("font_size", UI.CAPTION + 2 if b.disabled else UI.BODY)
 		b.set_color(chosen if i == Settings.rules.difficulty else idle)
 	var diff: int = clampi(Settings.rules.difficulty, 0, DIFFICULTIES.size() - 1)
@@ -567,17 +619,17 @@ func _refresh_setup() -> void:
 		var b: FancyButton = _bet_chips[i]
 		b.disabled = level < Wallet.BET_LEVEL[i]
 		# La moneda solo en las que se pueden elegir; en las bloqueadas, el nivel que falta.
-		b.text = "   " + _thousands(bet) if not b.disabled else "nivel %d" % Wallet.BET_LEVEL[i]
+		b.text = "   " + _thousands(bet) if not b.disabled else tr("nivel %d") % Wallet.BET_LEVEL[i]
 		b.get_child(b.get_child_count() - 1).visible = not b.disabled
 		# Las que no alcanzan se ven, pero más apagadas.
 		b.modulate.a = 0.55 if Wallet.coins() < bet else 1.0
 		b.set_color(chosen if bet == Settings.rules.bet else idle)
-	_setup_prize.text = "Apuestas %s   →   si ganas, %s" % [_thousands(Settings.rules.bet),
+	_setup_prize.text = tr("Apuestas %s   →   si ganas, %s") % [_thousands(Settings.rules.bet),
 			_thousands(Wallet.prize(diff, Settings.rules.bet, fmt))]
-	_setup_go.text = "Continuar" if online else "¡Jugar!"
+	_setup_go.text = tr("Continuar") if online else tr("¡Jugar!")
 	_setup_note.text = ""
 	if online and Settings.rules.mode >= State.NET_MODES:
-		_setup_note.text = "%s es solo contra la CPU: en línea se juega Clásico." % State.MODE_NAMES[Settings.rules.mode]
+		_setup_note.text = tr("%s es solo contra la CPU: en línea se juega Clásico.") % tr(State.MODE_NAMES[Settings.rules.mode])
 
 
 ## Empieza: en línea pasa a "Jugar con amigos"; contra la CPU cobra la apuesta
@@ -593,9 +645,9 @@ func _setup_play() -> void:
 		if sfx != null:
 			sfx.play("bad")
 		if Wallet.rescue_available():
-			reason += " Toca «Ayuda» arriba para recibir %d gratis." % Wallet.RESCUE
+			reason += tr(" Toca «Ayuda» arriba para recibir %d gratis.") % Wallet.RESCUE
 		elif Wallet.daily_available():
-			reason += " Recoge tu regalo arriba."
+			reason += tr(" Recoge tu regalo arriba.")
 		_setup_note.text = reason
 		return
 	_click()
@@ -656,14 +708,16 @@ func _build_top_bar() -> void:
 		_click()
 		_open_panel("profile"))
 
-	_gift_btn = _button("", UI.DANGER, Rect2(258, 18, 130, 58), 28, 0.1)
+	_gift_btn = _button("", UI.DANGER, Rect2(256, 18, 122, 58), 28, 0.1)
 	_gift_btn.pressed.connect(_on_gift)
 
 	# Saldo: gemas y monedas. Cada píldora abre la tienda en su pestaña.
-	var gems := _pill(Rect2(404, 18, 132, 58), GemIcon.new(), Rect2(-16, -4, 64, 64), Shop.GEMS)
-	_gems_lbl = _pill_label(gems, Rect2(42, 0, 82, 58))
-	var coins := _pill(Rect2(552, 18, 152, 58), CoinIcon.new(), Rect2(-22, -9, 76, 76), Shop.COINS)
-	_coins_lbl = _pill_label(coins, Rect2(50, 0, 94, 58))
+	# La moneda asoma 22 px por la izquierda de su píldora: entre las dos queda
+	# hueco para que no pise el saldo de gemas.
+	var gems := _pill(Rect2(394, 18, 122, 58), GemIcon.new(), Rect2(-14, -4, 64, 64), Shop.GEMS)
+	_gems_lbl = _pill_label(gems, Rect2(42, 0, 66, 58))
+	var coins := _pill(Rect2(562, 18, 142, 58), CoinIcon.new(), Rect2(-22, -9, 76, 76), Shop.COINS)
+	_coins_lbl = _pill_label(coins, Rect2(50, 0, 84, 58))
 	_refresh_wallet()
 
 
@@ -702,7 +756,7 @@ func _pill_label(pill: Control, rect: Rect2) -> Label:
 func _refresh_wallet() -> void:
 	var p := Wallet.progress()
 	_level_num.text = str(p[0])
-	_level_lbl.text = "Nivel %d" % p[0]
+	_level_lbl.text = tr("Nivel %d") % p[0]
 	_xp_fill.size.x = maxf((XP_BAR - 6.0) * p[1] / float(p[2]), 18.0)
 	_xp_text.text = "%d/%d" % [p[1], p[2]]
 	_coins_lbl.text = _thousands(Wallet.coins())
@@ -710,7 +764,7 @@ func _refresh_wallet() -> void:
 	# Regalo listo, ayuda si no queda ni para la apuesta más baja, o cuánto falta
 	# para el próximo regalo.
 	var can_claim := Wallet.daily_available() or Wallet.rescue_available()
-	_gift_btn.text = "Regalo" if Wallet.daily_available() else "Ayuda" if can_claim else _short_wait(Wallet.daily_wait())
+	_gift_btn.text = tr("Regalo") if Wallet.daily_available() else tr("Ayuda") if can_claim else _short_wait(Wallet.daily_wait())
 	_gift_btn.add_theme_font_size_override("font_size", 28 if can_claim else 24)
 	_gift_btn.set_color(UI.DANGER if can_claim else UI.NEUTRAL)
 	_gift_btn.pulse(can_claim)
@@ -725,16 +779,16 @@ func _refresh_wallet() -> void:
 static func _wait_text(seconds: int) -> String:
 	var minutes := ceili(seconds / 60.0)
 	if minutes < 60:
-		return "%d min" % minutes
-	return "%d h %02d min" % [minutes / 60, minutes % 60]
+		return Idioma.t("%d min") % minutes
+	return Idioma.t("%d h %02d min") % [minutes / 60, minutes % 60]
 
 
 ## Para el botón del regalo: 19800 -> "5h 30m"; menos de una hora, "45m".
 static func _short_wait(seconds: int) -> String:
 	var minutes := ceili(seconds / 60.0)
 	if minutes < 60:
-		return "%dm" % minutes
-	return "%dh %02dm" % [minutes / 60, minutes % 60]
+		return Idioma.t("%dm") % minutes
+	return Idioma.t("%dh %02dm") % [minutes / 60, minutes % 60]
 
 
 ## 12500 -> "12.500".
@@ -775,7 +829,7 @@ func _coins_won(amount: int) -> void:
 func _build_daily() -> void:
 	var pn := _overlay(Rect2(50, 330, 620, 560))
 	_daily = pn.get_parent()
-	UISkin.title(_label("Regalo diario", UI.TITLE, GOLD, Rect2(0, 20, 620, 56), pn))
+	UISkin.title(_label(tr("Regalo diario"), UI.TITLE, GOLD, Rect2(0, 20, 620, 56), pn))
 	_daily_sub = _label("", UI.CAPTION, UI.CREAM_MUTED, Rect2(0, 74, 620, 36), pn)
 	for i in Wallet.DAILY.size():
 		# Cuatro casillas arriba y tres abajo, centradas.
@@ -788,7 +842,7 @@ func _build_daily() -> void:
 		box.size = Vector2(130, 116)
 		box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		pn.add_child(box)
-		_label("Día %d" % (i + 1), UI.CAPTION, UI.CREAM, Rect2(0, 8, 130, 36), box)
+		_label(tr("Día %d") % (i + 1), UI.CAPTION, UI.CREAM, Rect2(0, 8, 130, 36), box)
 		var coin: CoinIcon = CoinIcon.new()
 		coin.position = Vector2(14, 60)
 		coin.size = Vector2(32, 32)
@@ -808,8 +862,8 @@ func _toggle_daily(on: bool) -> void:
 	# Sin regalo listo se marca el último recogido, no el que viene.
 	var today := Wallet.daily_streak() if available else mini(int(Wallet.data.streak), Wallet.DAILY.size())
 	today = maxi(today, 1)
-	_daily_sub.text = "Día %d seguido. Hay regalo cada 24 horas." % today if available \
-			else "Próximo regalo en %s." % _wait_text(Wallet.daily_wait())
+	_daily_sub.text = tr("Día %d seguido. Hay regalo cada 24 horas.") % today if available \
+			else tr("Próximo regalo en %s.") % _wait_text(Wallet.daily_wait())
 	for i in _daily_boxes.size():
 		var sb := StyleBoxFlat.new()
 		sb.set_corner_radius_all(12)
@@ -819,7 +873,7 @@ func _toggle_daily(on: bool) -> void:
 		sb.bg_color = Color(0.3, 0.5, 0.25, 0.9) if i == today - 1 else Color(0, 0, 0, 0.35 if i >= today else 0.7)
 		_daily_boxes[i].add_theme_stylebox_override("panel", sb)
 		_daily_boxes[i].modulate.a = 0.55 if i < today - 1 else 1.0
-	_daily_btn.text = "Recoger  +%d" % Wallet.daily_amount() if available else "Cerrar"
+	_daily_btn.text = tr("Recoger  +%d") % Wallet.daily_amount() if available else tr("Cerrar")
 	_daily_btn.set_color(UI.PRIMARY if available else UI.NEUTRAL)
 	_pop(_daily, on)
 
@@ -935,7 +989,7 @@ func _build_rules() -> void:
 	_rules.add_child(pn)
 
 	var head := Label.new()
-	head.text = "Reglas del dominó en parejas"
+	head.text = tr("Reglas del dominó en parejas")
 	head.add_theme_font_size_override("font_size", 34)
 	head.add_theme_color_override("font_color", GOLD)
 	head.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -963,7 +1017,7 @@ func _build_rules() -> void:
 	pn.add_child(scroll)
 
 	var close: FancyButton = FancyButton.new()
-	close.setup("Entendido", UI.PRIMARY, UI.BUTTON)
+	close.setup(tr("Entendido"), UI.PRIMARY, UI.BUTTON)
 	close.position = Vector2(200, 940)
 	close.size = Vector2(260, UI.TOUCH)
 	pn.add_child(close)

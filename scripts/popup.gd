@@ -36,6 +36,7 @@ func frame(rect: Rect2, title: String) -> void:
 
 
 func open() -> void:
+	play("open")
 	refresh()
 	visible = true
 	modulate.a = 0.0
@@ -46,7 +47,7 @@ func open() -> void:
 
 
 func close() -> void:
-	click()
+	play("close")
 	visible = false
 	closed.emit()
 
@@ -96,8 +97,8 @@ func button(text: String, col: Color, rect: Rect2, font_size: int = UI.BUTTON, p
 	b.setup(text, col, font_size)
 	b.position = rect.position
 	b.size = rect.size
+	# El sonido lo pone el propio botón (FancyButton.press_sound).
 	(parent if parent != null else panel).add_child(b)
-	b.pressed.connect(click)
 	return b
 
 

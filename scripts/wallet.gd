@@ -13,6 +13,7 @@ extends RefCounted
 ## modifique el juego. Las monedas no se pueden cambiar por dinero.
 
 const Settings = preload("res://scripts/settings.gd")
+const Idioma = preload("res://scripts/idioma.gd")
 
 const PATH := "user://wallet.cfg"
 const START_COINS := 500
@@ -42,11 +43,13 @@ const LEVEL_BONUS := 150
 const LEVEL_GEMS := 5
 ## Precio de cada skin de la tienda; 0 = gratis. Mismo orden que en Settings.
 ## Las de GEM_ITEMS cuestan gemas; el resto, monedas.
+## "avatar": los once primeros iconos son gratis; los nuevos, de la tienda.
 const PRICES := {
-	"tile_style": [0, 0, 0, 800, 1200, 2000, 3000, 4000, 6000, 150, 200, 300],
-	"table_style": [0, 0, 0, 800, 1500, 2500, 2000, 3000, 4000, 150, 200, 300],
+	"tile_style": [0, 0, 0, 800, 1200, 2000, 3000, 4000, 6000, 150, 200, 300, 2500, 3500, 5000, 7000, 250, 400],
+	"table_style": [0, 0, 0, 800, 1500, 2500, 2000, 3000, 4000, 150, 200, 300, 2500, 3500, 5000, 6000, 4500, 250],
+	"avatar": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 800, 1200, 1000, 800, 1500, 2000, 120, 1000],
 }
-const GEM_ITEMS := {"tile_style": [9, 10, 11], "table_style": [9, 10, 11]}
+const GEM_ITEMS := {"tile_style": [9, 10, 11, 16, 17], "table_style": [9, 10, 11, 17], "avatar": [17]}
 ## Monedas que se compran con gemas en la tienda: [gemas, monedas].
 const GEM_EXCHANGE := [[80, 1000], [400, 6000], [800, 13000], [2000, 35000]]
 ## Cambia si alguien edita el archivo; no es un secreto real (va dentro del juego).
@@ -190,11 +193,11 @@ static func bet_level(bet: int) -> int:
 static func cant_play(difficulty: int, bet: int) -> String:
 	var need: int = DIFF_LEVEL[clampi(difficulty, 0, DIFF_LEVEL.size() - 1)]
 	if level() < need:
-		return "Esa dificultad se desbloquea en el nivel %d." % need
+		return Idioma.t("Esa dificultad se desbloquea en el nivel %d.") % need
 	if level() < bet_level(bet):
-		return "Esa apuesta se desbloquea en el nivel %d." % bet_level(bet)
+		return Idioma.t("Esa apuesta se desbloquea en el nivel %d.") % bet_level(bet)
 	if coins() < bet:
-		return "Te faltan %d monedas para apostar %d." % [bet - coins(), bet]
+		return Idioma.t("Te faltan %d monedas para apostar %d.") % [bet - coins(), bet]
 	return ""
 
 
@@ -310,11 +313,19 @@ static func price_text(key: String, index: int) -> String:
 	var s := str(n)
 	if n >= 1000:
 		s = "%d.%03d" % [n / 1000, n % 1000]
-	return "%s %s" % [s, "gemas" if costs_gems(key, index) else "monedas"]
+	return "%s %s" % [s, Idioma.t("gemas") if costs_gems(key, index) else Idioma.t("monedas")]
 
 
 static func owns(key: String, index: int) -> bool:
 	return price(key, index) == 0 or data.owned.has("%s:%d" % [key, index])
+
+
+## Lo elegido en `key` está pagado. Con la foto de perfil puesta, el icono de
+## avatar guardado no se ve, así que no cuenta.
+static func look_paid(key: String) -> bool:
+	if key == "avatar" and int(Settings.data.avatar_photo) != 0:
+		return true
+	return owns(key, int(Settings.data[key]))
 
 
 ## Si el aspecto guardado usa algo que no se compró (por ejemplo, se cerró el
@@ -323,6 +334,7 @@ static func sanitize_look() -> void:
 	var changed := false
 	for key: String in PRICES.keys():
 		if not owns(key, int(Settings.data[key])):
+			# El avatar vuelve a la inicial; la foto, si la hay, se queda.
 			Settings.data[key] = 0
 			changed = true
 	if changed:

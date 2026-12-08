@@ -65,18 +65,18 @@ func _ready() -> void:
 	_panel.pivot_offset = _panel.size * 0.5
 	add_child(_panel)
 	UISkin.dress(_panel)
-	UISkin.title(_text("Personalizar", UI.TITLE, GOLD, Rect2(0, 12, 680, 60), HORIZONTAL_ALIGNMENT_CENTER))
+	UISkin.title(_text(tr("Personalizar"), UI.TITLE, GOLD, Rect2(0, 12, 680, 60), HORIZONTAL_ALIGNMENT_CENTER))
 
 	# Vista previa arriba; las opciones debajo, una por fila.
 	_avatar_row(270.0)
 	var y := 270.0 + ROW_H + 6.0
-	_cycle_row(y, "Manos (si no, un atril sostiene las fichas)", Settings.SHOW_HANDS_NAMES, "show_hands")
-	_swatch_row(y + ROW_H, "Color de piel", Settings.SKINS, "skin")
-	_cycle_row(y + ROW_H * 2, "Manos", Settings.HAND_NAMES, "hand_style")
-	_swatch_row(y + ROW_H * 3, "Color de uñas / guantes", Settings.ACCENTS, "accent")
-	_cycle_row(y + ROW_H * 4, "Fichas", Settings.TILE_NAMES, "tile_style")
-	_cycle_row(y + ROW_H * 5, "Mesa", Settings.TABLE_NAMES, "table_style")
-	_cycle_row(y + ROW_H * 6, "Tu bebida (en la partida, tócala para beber)", Settings.DRINK_NAMES, "drink")
+	_cycle_row(y, tr("Manos (si no, un atril sostiene las fichas)"), Settings.SHOW_HANDS_NAMES, "show_hands")
+	_swatch_row(y + ROW_H, tr("Color de piel"), Settings.SKINS, "skin")
+	_cycle_row(y + ROW_H * 2, tr("Manos"), Settings.HAND_NAMES, "hand_style")
+	_swatch_row(y + ROW_H * 3, tr("Color de uñas / guantes"), Settings.ACCENTS, "accent")
+	_cycle_row(y + ROW_H * 4, tr("Fichas"), Settings.TILE_NAMES, "tile_style")
+	_cycle_row(y + ROW_H * 5, tr("Mesa"), Settings.TABLE_NAMES, "table_style")
+	_cycle_row(y + ROW_H * 6, tr("Tu bebida (en la partida, tócala para beber)"), Settings.DRINK_NAMES, "drink")
 
 	_build_preview()
 	# Saldo arriba a la derecha, para la tienda: pastilla hundida con la moneda.
@@ -92,7 +92,7 @@ func _ready() -> void:
 	_panel.add_child(coin)
 	_coins_lbl = _text("", UI.BODY, GOLD, Rect2(556, 22, 86, 44), HORIZONTAL_ALIGNMENT_RIGHT)
 	_close_btn = FancyButton.new()
-	_close_btn.setup("Listo", UI.PRIMARY, UI.BUTTON + 4)
+	_close_btn.setup(tr("Listo"), UI.PRIMARY, UI.BUTTON + 4)
 	_close_btn.position = Vector2(210, 1132)
 	_close_btn.size = Vector2(260, UI.TOUCH)
 	_panel.add_child(_close_btn)
@@ -112,7 +112,7 @@ func _ready() -> void:
 func _close() -> void:
 	_click()
 	for key: String in Wallet.PRICES.keys():
-		if not Wallet.owns(key, int(Settings.data[key])):
+		if not Wallet.look_paid(key):
 			Settings.data[key] = _before.get(key, 0)
 	Settings.save()
 	changed.emit()
@@ -123,9 +123,8 @@ func _close() -> void:
 ## Primera opción elegida de pago y sin comprar, como [clave, índice]; vacío si no hay.
 func _unpaid() -> Array:
 	for key: String in Wallet.PRICES.keys():
-		var i := int(Settings.data[key])
-		if not Wallet.owns(key, i):
-			return [key, i]
+		if not Wallet.look_paid(key):
+			return [key, int(Settings.data[key])]
 	return []
 
 
@@ -230,7 +229,7 @@ func _arrow_btn(left: bool, pos: Vector2) -> FancyButton:
 ## Fila del avatar: el círculo como se verá en la mesa, flechas para pasar de
 ## un icono a otro (y a mi foto, si subí una) y el botón para subir foto.
 func _avatar_row(y: float) -> void:
-	_text("Tu avatar", UI.CAPTION, LABEL, Rect2(36, y, 200, TITLE_H), HORIZONTAL_ALIGNMENT_LEFT)
+	_text(tr("Tu avatar"), UI.CAPTION, LABEL, Rect2(36, y, 200, TITLE_H), HORIZONTAL_ALIGNMENT_LEFT)
 	_avatar_note = _text("", UI.CAPTION, UI.WARN, Rect2(200, y, 444, TITLE_H), HORIZONTAL_ALIGNMENT_RIGHT)
 	_avatar = Avatar.new()
 	_avatar.position = Vector2(36, y + TITLE_H)
@@ -247,7 +246,7 @@ func _avatar_row(y: float) -> void:
 	_panel.add_child(bg)
 	_avatar_name = _text("", 26, CREAM, Rect2(210, y + TITLE_H, 174, CONTROL_H), HORIZONTAL_ALIGNMENT_CENTER)
 	_photo_btn = FancyButton.new()
-	_photo_btn.setup("Subir foto", UI.SECONDARY, 26)
+	_photo_btn.setup(tr("Subir foto"), UI.SECONDARY, 26)
 	_photo_btn.position = Vector2(484, y + TITLE_H)
 	_photo_btn.size = Vector2(160, CONTROL_H)
 	_panel.add_child(_photo_btn)
@@ -280,7 +279,7 @@ func _pick_photo() -> void:
 					if ok and not paths.is_empty():
 						_use_photo.call_deferred(FileAccess.get_file_as_bytes(paths[0])))
 	else:
-		_avatar_note.text = "Aquí no se pueden elegir fotos"
+		_avatar_note.text = tr("Aquí no se pueden elegir fotos")
 
 
 ## En la web no hay selector nativo: se abre el del navegador con un <input>
@@ -312,7 +311,7 @@ func _use_photo(bytes: PackedByteArray) -> void:
 		_refresh()
 		changed.emit()
 	else:
-		_avatar_note.text = "No se pudo abrir esa imagen"
+		_avatar_note.text = tr("No se pudo abrir esa imagen")
 
 
 func _choose(key: String, value: int) -> void:
@@ -396,7 +395,7 @@ func _refresh() -> void:
 		var lb: Label = _values[key][0]
 		var names: Array = _values[key][1]
 		var i := clampi(Settings.data[key], 0, names.size() - 1)
-		lb.text = names[i]
+		lb.text = tr(names[i])
 		if not Wallet.owns(key, i):
 			lb.text += "  ·  %s" % Wallet.price_text(key, i)
 		lb.add_theme_color_override("font_color", CREAM if Wallet.owns(key, i) else GOLD)
@@ -410,8 +409,8 @@ func _refresh() -> void:
 		var cost := Wallet.price(item[0], item[1])
 		var gems := Wallet.costs_gems(item[0], item[1])
 		var have := Wallet.gems() if gems else Wallet.coins()
-		_buy_btn.text = "Comprar por %s" % Wallet.price_text(item[0], item[1]) if have >= cost \
-				else "Te faltan %d %s" % [cost - have, "gemas" if gems else "monedas"]
+		_buy_btn.text = tr("Comprar por %s") % Wallet.price_text(item[0], item[1]) if have >= cost \
+				else tr("Te faltan %d %s") % [cost - have, tr("gemas") if gems else tr("monedas")]
 		_buy_btn.disabled = have < cost
 	_mini_table.refresh()
 	_box_style.bg_color = Table.style().wood
@@ -422,8 +421,10 @@ func _refresh() -> void:
 	_hand.rack = Settings.data.show_hands == 0
 	Settings.apply_avatar(_avatar)
 	var photo: bool = Settings.data.avatar_photo != 0 and Settings.photo_texture() != null
-	_avatar_name.text = "Tu foto" if photo else Avatar.ICON_NAMES[clampi(Settings.data.avatar, 0, Avatar.ICON_NAMES.size() - 1)]
-	_photo_btn.text = "Otra foto" if FileAccess.file_exists(Settings.PHOTO_PATH) else "Subir foto"
+	_avatar_name.text = tr("Tu foto") if photo else Avatar.ICON_NAMES[clampi(Settings.data.avatar, 0, Avatar.ICON_NAMES.size() - 1)]
+	# Icono de la tienda sin comprar: en dorado, con el precio en el botón de comprar.
+	_avatar_name.add_theme_color_override("font_color", CREAM if Wallet.look_paid("avatar") else GOLD)
+	_photo_btn.text = tr("Otra foto") if FileAccess.file_exists(Settings.PHOTO_PATH) else tr("Subir foto")
 	for t: Tile in _tiles:
 		t.refresh_style()
 	_glass.drink = Settings.data.drink

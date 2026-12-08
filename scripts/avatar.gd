@@ -3,12 +3,19 @@ extends Control
 ## de su equipo. Los iconos se dibujan por código, como las manos y las fichas.
 
 const ICON_NAMES := ["Inicial", "Dominó", "Corona", "Estrella", "Corazón", "Sol", "Luna", "Música",
-		"Trébol", "Rayo", "Sonrisa"]
-enum { INITIAL, DOMINO, CROWN, STAR, HEART, SUN, MOON, MUSIC, CLOVER, BOLT, SMILE }
+		"Trébol", "Rayo", "Sonrisa", "Arepa", "Cuatro", "Palmera", "Cafecito", "Fuego", "Trofeo", "Diamante",
+		"Gorra"]
+## Los iconos desde AREPA se compran en la tienda (Wallet.PRICES "avatar").
+## Una versión vieja del juego que reciba un icono que no conoce lo deja en el
+## último suyo (ver el setter de `icon`).
+enum { INITIAL, DOMINO, CROWN, STAR, HEART, SUN, MOON, MUSIC, CLOVER, BOLT, SMILE,
+		AREPA, CUATRO, PALM, COFFEE, FIRE, TROPHY, DIAMOND, CAP }
 ## Fondo de cada icono.
 const BACKS := [Color(0.3, 0.22, 0.16), Color(0.12, 0.36, 0.3), Color(0.42, 0.14, 0.2), Color(0.16, 0.22, 0.45),
 		Color(0.55, 0.1, 0.16), Color(0.85, 0.45, 0.12), Color(0.1, 0.12, 0.3), Color(0.35, 0.16, 0.45),
-		Color(0.12, 0.42, 0.2), Color(0.18, 0.18, 0.2), Color(0.12, 0.45, 0.6)]
+		Color(0.12, 0.42, 0.2), Color(0.18, 0.18, 0.2), Color(0.12, 0.45, 0.6),
+		Color(0.85, 0.42, 0.15), Color(0.45, 0.2, 0.1), Color(0.1, 0.5, 0.62), Color(0.32, 0.2, 0.14),
+		Color(0.45, 0.08, 0.06), Color(0.2, 0.15, 0.35), Color(0.08, 0.12, 0.3), Color(0.75, 0.1, 0.15)]
 ## Lado de la foto guardada y de la que se manda a los demás jugadores.
 const PHOTO_SIZE := 128
 const NET_PHOTO_SIZE := 64
@@ -117,6 +124,15 @@ func _draw() -> void:
 	draw_set_transform(Vector2.ZERO)
 
 
+## Media elipse de centro c y radios r: la de arriba (up) o la de abajo.
+func _half(c: Vector2, r: Vector2, up: bool) -> PackedVector2Array:
+	var pts := PackedVector2Array()
+	for k in 17:
+		var a := (PI if up else 0.0) + PI * k / 16.0
+		pts.append(c + Vector2(cos(a) * r.x, sin(a) * r.y))
+	return pts
+
+
 func _draw_icon(back: Color) -> void:
 	var cream := Color(0.98, 0.94, 0.84)
 	var gold := Color(1.0, 0.8, 0.25)
@@ -175,3 +191,84 @@ func _draw_icon(back: Color) -> void:
 			draw_circle(Vector2(-0.33, -0.25), 0.12, dark)
 			draw_circle(Vector2(0.33, -0.25), 0.12, dark)
 			draw_arc(Vector2(0, 0.05), 0.5, PI * 0.15, PI * 0.85, 16, dark, 0.12)
+		AREPA:
+			# Arepa dorada, abierta, con queso asomando.
+			# Vista de lado: dos tapas de maíz y el relleno (queso, caraotas, tomate).
+			var corn := Color(0.97, 0.88, 0.6)
+			draw_colored_polygon(_half(Vector2(0, -0.05), Vector2(0.95, 0.75), true), corn)
+			draw_colored_polygon(_half(Vector2(0, 0.25), Vector2(0.95, 0.6), false), corn.darkened(0.08))
+			draw_rect(Rect2(-0.92, -0.08, 1.84, 0.14), Color(0.99, 0.98, 0.92))
+			draw_rect(Rect2(-0.88, 0.06, 1.76, 0.1), Color(0.15, 0.1, 0.12))
+			draw_rect(Rect2(-0.8, 0.16, 1.6, 0.09), Color(0.92, 0.3, 0.22))
+			for p: Vector2 in [Vector2(-0.45, -0.45), Vector2(0.25, -0.6), Vector2(0.55, -0.3), Vector2(-0.1, -0.25)]:
+				draw_circle(p, 0.09, Color(0.72, 0.5, 0.22))
+		CUATRO:
+			# El cuatro: caja de guitarra pequeña, boca, mástil y cuatro cuerdas.
+			var wood := Color(0.92, 0.66, 0.32)
+			draw_circle(Vector2(0, 0.5), 0.5, wood)
+			draw_circle(Vector2(0, -0.05), 0.38, wood)
+			draw_circle(Vector2(0, 0.35), 0.16, dark)
+			draw_rect(Rect2(-0.1, -1.0, 0.2, 0.95), Color(0.45, 0.25, 0.1))
+			draw_rect(Rect2(-0.15, -1.05, 0.3, 0.18), Color(0.3, 0.16, 0.06))
+			for k in 4:
+				var x := -0.06 + k * 0.04
+				draw_line(Vector2(x, -0.95), Vector2(x, 0.78), cream, 0.02)
+		PALM:
+			# Palmera en la playa al atardecer.
+			draw_circle(Vector2(0.4, 0.15), 0.32, Color(1.0, 0.75, 0.3))
+			draw_rect(Rect2(-1.0, 0.65, 2.0, 0.35), Color(0.95, 0.82, 0.55))
+			var trunk := PackedVector2Array([Vector2(-0.3, 0.7), Vector2(-0.12, 0.7), Vector2(0.02, -0.55), Vector2(-0.1, -0.55)])
+			draw_colored_polygon(trunk, Color(0.55, 0.35, 0.18))
+			var green := Color(0.3, 0.75, 0.35)
+			for a in [-2.6, -2.0, -1.2, -0.5, 0.1]:
+				var tip := Vector2(-0.04, -0.6) + Vector2.from_angle(a) * 0.75
+				draw_line(Vector2(-0.04, -0.6), tip, green, 0.16)
+				draw_circle(tip, 0.08, green)
+		COFFEE:
+			# Taza de café con vapor.
+			draw_rect(Rect2(-0.55, -0.1, 0.95, 0.85), cream)
+			draw_arc(Vector2(0.42, 0.28), 0.22, -PI * 0.5, PI * 0.5, 12, cream, 0.12)
+			draw_rect(Rect2(-0.5, -0.05, 0.85, 0.12), Color(0.4, 0.22, 0.1))
+			draw_rect(Rect2(-0.75, 0.75, 1.4, 0.12), cream.darkened(0.15))
+			for x in [-0.3, 0.05]:
+				draw_polyline(PackedVector2Array([Vector2(x, -0.25), Vector2(x + 0.1, -0.5), Vector2(x - 0.05, -0.72),
+						Vector2(x + 0.08, -0.95)]), Color(1, 1, 1, 0.6), 0.08)
+		FIRE:
+			var flame := PackedVector2Array([Vector2(0, -1.0), Vector2(0.45, -0.3), Vector2(0.7, 0.3), Vector2(0.45, 0.85),
+					Vector2(0, 1.0), Vector2(-0.45, 0.85), Vector2(-0.7, 0.3), Vector2(-0.35, -0.2), Vector2(-0.2, 0.1)])
+			draw_colored_polygon(flame, Color(1.0, 0.45, 0.12))
+			draw_colored_polygon(PackedVector2Array([Vector2(0, -0.2), Vector2(0.35, 0.4), Vector2(0.2, 0.85),
+					Vector2(-0.2, 0.85), Vector2(-0.35, 0.4)]), Color(1.0, 0.85, 0.3))
+		TROPHY:
+			draw_colored_polygon(PackedVector2Array([Vector2(-0.6, -0.85), Vector2(0.6, -0.85), Vector2(0.45, -0.1),
+					Vector2(0.15, 0.2), Vector2(-0.15, 0.2), Vector2(-0.45, -0.1)]), gold)
+			draw_arc(Vector2(-0.6, -0.5), 0.28, PI * 0.5, PI * 1.5, 12, gold, 0.1)
+			draw_arc(Vector2(0.6, -0.5), 0.28, -PI * 0.5, PI * 0.5, 12, gold, 0.1)
+			draw_rect(Rect2(-0.1, 0.2, 0.2, 0.4), gold.darkened(0.15))
+			draw_rect(Rect2(-0.45, 0.6, 0.9, 0.3), gold.darkened(0.3))
+			draw_circle(Vector2(0, -0.45), 0.15, Color(1, 1, 1, 0.5))
+		DIAMOND:
+			var cyan := Color(0.55, 0.88, 1.0)
+			var gem := PackedVector2Array([Vector2(-0.9, -0.3), Vector2(-0.5, -0.8), Vector2(0.5, -0.8), Vector2(0.9, -0.3),
+					Vector2(0, 0.95)])
+			draw_colored_polygon(gem, cyan)
+			draw_colored_polygon(PackedVector2Array([Vector2(-0.5, -0.8), Vector2(0.5, -0.8), Vector2(0, -0.3)]),
+					Color(1, 1, 1, 0.55))
+			draw_colored_polygon(PackedVector2Array([Vector2(0.9, -0.3), Vector2(0, 0.95), Vector2(0.25, -0.3)]),
+					Color(0.2, 0.5, 0.85, 0.5))
+			draw_line(Vector2(-0.9, -0.3), Vector2(0.9, -0.3), Color(1, 1, 1, 0.7), 0.05)
+		CAP:
+			# Gorra de béisbol, de lado.
+			var blue := Color(0.2, 0.45, 0.95)
+			# Copa: media circunferencia, con costuras.
+			var crown := PackedVector2Array()
+			for k in 17:
+				crown.append(Vector2(-0.2, 0.25) + Vector2.from_angle(PI + PI * k / 16.0) * Vector2(0.78, 0.85))
+			draw_colored_polygon(crown, blue)
+			draw_line(Vector2(-0.2, -0.6), Vector2(-0.2, 0.25), blue.darkened(0.3), 0.05)
+			draw_arc(Vector2(-0.2, 0.25), 0.5, PI * 1.15, PI * 1.5, 10, blue.darkened(0.3), 0.05)
+			draw_circle(Vector2(-0.2, -0.6), 0.09, blue.darkened(0.3))
+			# Visera hacia la derecha y la franja de la copa.
+			draw_colored_polygon(PackedVector2Array([Vector2(0.3, 0.12), Vector2(1.0, 0.28), Vector2(0.98, 0.45),
+					Vector2(0.3, 0.38)]), blue.darkened(0.35))
+			draw_rect(Rect2(-0.98, 0.17, 1.56, 0.16), cream)
